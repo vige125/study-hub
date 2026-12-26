@@ -65,6 +65,14 @@ Open **Notes → New page** to write Markdown. The source is saved automatically
 
 Existing block pages require a backup before conversion. Download the JSON backup, confirm that you saved it, then choose **Convert notes**. Choosing **Later** leaves the old pages unchanged. Deleting a page moves its immediate subpages to its parent.
 
+## Assignment views
+
+Open **Assignments** and choose **Table**, **Board** or **Calendar**. All three views share the class, status and due-date filters. Sort by due date, class, status or title, and choose ascending or descending order. **Clear filters** resets the filters while keeping your sort choice.
+
+On the board, change a card's status using its dropdown. In the calendar, use **Previous**, **Today** and **Next** to move between months. On phones, the calendar shows a list for the selected month. Selecting a calendar entry opens its editor.
+
+The views use the same saved assignments, including Canvas imports. View and filter choices last for the current session.
+
 ## Linked notes
 
 Write `[[Note title]]` in a Markdown page to link to another page. Use `[[Note title|Display name]]` for a different label. The preview opens existing notes, and selecting an unresolved link offers to create a page. The **Backlinks** section lists pages that link to the current page.

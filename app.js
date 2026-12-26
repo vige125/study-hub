@@ -167,14 +167,115 @@ function dashboard() {
       return button('add',icon('plus') + ' ' + x[1],null,x[0],'secondary');
     }).join('') + '</div></section></div>';
 }
+let assignmentView = 'table';
+let assignmentFilters = {course:'',status:'',from:'',to:'',sort:'dueDate',direction:'asc'};
+let assignmentMonth = StudyUtils.indianaDate(new Date()).slice(0,7);
+function assignmentOptions(values, selected, emptyLabel) {
+  return (emptyLabel == null ? '' : '<option value="">' + escapeText(emptyLabel) + '</option>') +
+    values.map(function (option) {
+      const value = Array.isArray(option) ? option[0] : option;
+      const label = Array.isArray(option) ? option[1] : option;
+      return '<option value="' + escapeText(value) + '"' + (value === selected ? ' selected' : '') + '>' + escapeText(label) + '</option>';
+    }).join('');
+}
+function assignmentFilterControl(name, label, options) {
+  return '<label class="field">' + label + '<select id="assignment-' + name + '" data-assignment-filter="' + name + '">' +
+    assignmentOptions(options,assignmentFilters[name],name === 'course' ? 'All classes' : name === 'status' ? 'All statuses' : null) + '</select></label>';
+}
+function assignmentActions(index) {
+  return '<div class="actions">' + button('edit','Edit',index,'assignments') +
+    button('google','Google Calendar',index,'assignments') + button('ai-steps','Break into steps',index,'assignments') +
+    button('delete','Delete',index,'assignments','text-button danger') + '</div>';
+}
+function assignmentTable(rows) {
+  if (!rows.length) return empty('No assignments match these filters.');
+  return '<div class="assignment-table-wrap"><table class="assignment-table"><thead><tr><th scope="col">Title</th>' +
+    '<th scope="col">Class</th><th scope="col">Status</th><th scope="col">Due date</th><th scope="col">Actions</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      const a = r.entry, overdue = StudyUtils.overdue('assignments',a,new Date());
+      return '<tr><th scope="row">' + escapeText(a.title) + '</th><td>' + escapeText(a.course) + '</td><td>' +
+        statusPill(AssignmentViews.statusOf(a)) + '</td><td>' + escapeText(dateLabel(a.dueDate)) +
+        (StudyUtils.dueTime(a.dueAt) ? '<p class="meta">' + escapeText(StudyUtils.dueTime(a.dueAt)) + '</p>' : '') +
+        (overdue ? ' <span class="pill overdue">Overdue</span>' : '') + '</td><td>' + assignmentActions(r.index) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+function assignmentBoard(rows) {
+  const known = AssignmentViews.statuses;
+  const groups = known.slice();
+  if (rows.some(function (r) { return !known.includes(AssignmentViews.statusOf(r.entry)); })) groups.push('Other');
+  return '<div class="assignment-board">' + groups.map(function (status) {
+    const items = rows.filter(function (r) {
+      const value = AssignmentViews.statusOf(r.entry);
+      return status === 'Other' ? !known.includes(value) : value === status;
+    });
+    return '<section class="board-column"><h2>' + escapeText(status) + ' <span class="board-count">' + items.length + '</span></h2>' +
+      (items.length ? items.map(function (r) {
+        const a = r.entry;
+        return '<article class="entry board-card"><h3>' + escapeText(a.title) + '</h3><p class="meta">' +
+          escapeText(a.course) + ' · ' + escapeText(dateLabel(a.dueDate)) + '</p>' +
+          (StudyUtils.overdue('assignments',a,new Date()) ? '<span class="pill overdue">Overdue</span>' : '') +
+          '<label class="field">Status<select data-board-status="' + r.index + '" aria-label="Status for ' + escapeText(a.title) + '">' +
+          assignmentOptions(known.includes(AssignmentViews.statusOf(a)) ? known : [AssignmentViews.statusOf(a)].concat(known),
+            AssignmentViews.statusOf(a),null) + '</select></label>' + assignmentActions(r.index) + '</article>';
+      }).join('') : '<p class="meta">No assignments</p>') + '</section>';
+  }).join('') + '</div>';
+}
+function assignmentCalendar(rows) {
+  const parts = assignmentMonth.split('-').map(Number);
+  const label = new Date(parts[0],parts[1]-1,1,12).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  const cells = AssignmentViews.calendarCells(assignmentMonth);
+  const today = StudyUtils.indianaDate(new Date());
+  const eventButton = function (r) {
+    const overdue = StudyUtils.overdue('assignments',r.entry,new Date());
+    return button('edit',escapeText(r.entry.title) + (overdue ? ' · Overdue' : ''),r.index,'assignments',
+      'calendar-event' + (overdue ? ' overdue-event' : ''));
+  };
+  const grid = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function (d) { return '<div class="day-name">' + d + '</div>'; }).join('') +
+    cells.map(function (date) {
+      if (!date) return '<div class="day"></div>';
+      return '<div class="day' + (date === today ? ' today' : '') + '"><span class="day-number">' + Number(date.slice(-2)) + '</span>' +
+        rows.filter(function (r) { return r.entry.dueDate === date; }).map(eventButton).join('') + '</div>';
+    }).join('');
+  const monthRows = rows.filter(function (r) { return (r.entry.dueDate || '').startsWith(assignmentMonth + '-'); });
+  return '<div class="toolbar assignment-month"><h2>' + escapeText(label) + '</h2><div class="actions">' +
+    button('assignment-prev','Previous',null,null,'secondary') + button('assignment-today','Today',null,null,'secondary') +
+    button('assignment-next','Next',null,null,'secondary') + '</div></div><div class="calendar-grid assignment-calendar-grid">' + grid + '</div>' +
+    '<div class="assignment-calendar-list">' + (monthRows.length ? monthRows.map(function (r) {
+      return '<div class="entry"><p class="meta">' + escapeText(dateLabel(r.entry.dueDate)) + '</p>' + eventButton(r) + '</div>';
+    }).join('') : empty('No assignments this month.')) + '</div>';
+}
+function assignmentPage() {
+  const classes = AssignmentViews.classes(data.assignments);
+  const statuses = Array.from(new Set(AssignmentViews.statuses.concat(data.assignments.map(AssignmentViews.statusOf))));
+  if (assignmentFilters.course && !classes.some(function (c) { return AssignmentViews.key(c) === AssignmentViews.key(assignmentFilters.course); })) {
+    assignmentFilters.course = '';
+  }
+  if (assignmentFilters.status && !statuses.includes(assignmentFilters.status)) assignmentFilters.status = '';
+  const rows = AssignmentViews.rows(data.assignments,assignmentFilters);
+  const controls = '<div class="assignment-controls"><div class="view-tabs" aria-label="Assignment view">' +
+    [['table','Table'],['board','Board'],['calendar','Calendar']].map(function (v) {
+      return '<button type="button" class="secondary' + (assignmentView === v[0] ? ' selected' : '') +
+        '" data-assignment-view="' + v[0] + '" aria-pressed="' + (assignmentView === v[0]) + '">' + v[1] + '</button>';
+    }).join('') + '</div><div class="assignment-filters">' +
+    assignmentFilterControl('course','Class',classes) +
+    assignmentFilterControl('status','Status',statuses) +
+    '<label class="field">Due from<input type="date" id="assignment-from" data-assignment-filter="from" value="' + escapeText(assignmentFilters.from) + '"></label>' +
+    '<label class="field">Due through<input type="date" id="assignment-to" data-assignment-filter="to" value="' + escapeText(assignmentFilters.to) + '"></label>' +
+    assignmentFilterControl('sort','Sort by',[['dueDate','Due date'],['course','Class'],['status','Status'],['title','Title']]) +
+    assignmentFilterControl('direction','Order',[['asc','Ascending'],['desc','Descending']]) +
+    '<button class="text-button" type="button" data-action="assignment-clear">Clear filters</button></div></div>';
+  const invalid = assignmentFilters.from && assignmentFilters.to && assignmentFilters.from > assignmentFilters.to;
+  return head('Assignments','Organize assignments in a table, board or calendar.',addButton('assignments','Add assignment')) + controls +
+    (invalid ? '<p class="error">The start date must be on or before the end date.</p>' : '') +
+    '<p class="meta assignment-count">' + rows.length + ' of ' + data.assignments.length + ' assignments</p>' +
+    (assignmentView === 'board' ? assignmentBoard(rows) : assignmentView === 'calendar' ? assignmentCalendar(rows) : assignmentTable(rows));
+}
 function datePage(type) {
-  const isReading = type === 'reading';
-  const title = isReading ? 'Reading list' : 'Assignments';
+  if (type === 'assignments') return assignmentPage();
   const rows = sorted(type);
-  return head(title, isReading ? 'Track pages and reading deadlines.' : 'Keep track of your work, sorted by due date.',
-    addButton(type,isReading ? 'Add reading' : 'Add assignment')) +
+  return head('Reading list','Track pages and reading deadlines.',addButton(type,'Add reading')) +
     '<div class="stack">' + (rows.length ? rows.map(function (r) { return dateEntry(r,false); }).join('') :
-      empty(isReading ? 'Your reading list is empty.' : 'No assignments yet.')) + '</div>';
+      empty('Your reading list is empty.')) + '</div>';
 }
 function makeNoteId() {
   return window.crypto && crypto.randomUUID ? crypto.randomUUID() :
@@ -554,10 +655,22 @@ async function importCanvas(buttonElement) {
   }
 }
 document.addEventListener('click', function (event) {
+  const view = event.target.closest('[data-assignment-view]');
+  if (view && ['table','board','calendar'].includes(view.dataset.assignmentView)) {
+    assignmentView = view.dataset.assignmentView; render();
+    document.querySelector('[data-assignment-view="' + assignmentView + '"]')?.focus(); return;
+  }
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const action = target.dataset.action, type = target.dataset.type;
   const index = target.dataset.index === '' ? null : Number(target.dataset.index);
+  if (action === 'assignment-clear') {
+    assignmentFilters.course = ''; assignmentFilters.status = ''; assignmentFilters.from = ''; assignmentFilters.to = ''; render();
+  }
+  if (action === 'assignment-prev' || action === 'assignment-next') {
+    assignmentMonth = AssignmentViews.shiftMonth(assignmentMonth,action === 'assignment-next' ? 1 : -1); render();
+  }
+  if (action === 'assignment-today') { assignmentMonth = StudyUtils.indianaDate(new Date()).slice(0,7); render(); }
   if (action === 'add') openEditor(type,null);
   if (action === 'edit' || action === 'note-settings') openEditor(type,index);
   if (action === 'add-child' && currentNote()) openEditor('notes',null,currentNote().id);
@@ -604,6 +717,23 @@ document.addEventListener('input', function (event) {
   }
 });
 document.addEventListener('change', function (event) {
+  if (event.target.matches('[data-assignment-filter]')) {
+    const name = event.target.dataset.assignmentFilter;
+    if (Object.hasOwn(assignmentFilters,name)) {
+      assignmentFilters[name] = event.target.value; render(); document.getElementById('assignment-' + name)?.focus();
+    }
+    return;
+  }
+  if (event.target.matches('[data-board-status]')) {
+    const index = Number(event.target.dataset.boardStatus), entry = data.assignments[index];
+    if (!entry || !AssignmentViews.statuses.includes(event.target.value)) return;
+    const previous = entry.status;
+    entry.status = event.target.value;
+    if (!save('assignments')) entry.status = previous;
+    else toast('Assignment status updated.');
+    render(); document.querySelector('[data-board-status="' + index + '"]')?.focus();
+    return;
+  }
   if (event.target.id === 'markdown-file') {
     const file = event.target.files[0]; event.target.value = ''; importMarkdown(file); return;
   }

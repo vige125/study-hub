@@ -13,7 +13,7 @@ test('desktop server serves the workspace and its scripts locally', async functi
     assert.deepEqual(await status.json(),{app:'study-hub'});
     const page = await fetch(base + '/');
     assert.match(await page.text(),/Study Hub/);
-    for (const file of ['app.js','note-blocks.js','backup.js','workspace-tools.js','styles.css']) {
+    for (const file of ['app.js','assignment-views.js','note-blocks.js','backup.js','workspace-tools.js','styles.css']) {
       assert.equal((await fetch(base + '/' + file)).status,200);
     }
     assert.equal((await fetch(base + '/.env')).status,404);
