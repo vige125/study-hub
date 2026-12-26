@@ -63,7 +63,7 @@ Existing notes are converted to text blocks when the workspace opens. Deleting a
 
 ## Appearance and search
 
-Use the moon or sun button in the top bar to switch themes. The diamond button opens the current page's icon and cover settings. Notes also have their own icon and cover choices in the editor. Appearance preferences are saved on this device.
+Use the moon or sun button in the top bar to switch themes. The sliders button opens the current page's icon and grayscale appearance settings. Notes also have their own icon and grayscale choices in the editor. Appearance preferences are saved on this device.
 
 Press **Cmd+K** on Mac or **Ctrl+K** on Windows to search workspace pages, assignments, readings, notes and checklist items. Use the arrow keys and Enter to open a result. Escape closes the search.
 

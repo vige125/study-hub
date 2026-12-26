@@ -1,6 +1,8 @@
 const WorkspaceTools = (function () {
   const icons = ['dashboard','assignments','reading','notes','checklists','calendar','integrations','backup'];
   const covers = ['sage','lavender','sky','sand','rose','slate'];
+  const coverLabels = {sage:'Paper',lavender:'Mist',sky:'Silver',sand:'Ash',rose:'Stone',slate:'Slate'};
+  function coverLabel(value) { return coverLabels[value] || value; }
   const defaults = {
     dashboard:{icon:'dashboard',cover:'sage'}, assignments:{icon:'assignments',cover:'sky'},
     reading:{icon:'reading',cover:'sand'}, notes:{icon:'notes',cover:'lavender'},
@@ -37,6 +39,6 @@ const WorkspaceTools = (function () {
       return words.every(function (word) { return text.includes(word); });
     }).slice(0,50);
   }
-  return {icons,covers,appearance,searchWorkspace};
+  return {icons,covers,coverLabel,appearance,searchWorkspace};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = WorkspaceTools;

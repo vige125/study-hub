@@ -57,6 +57,7 @@ function saveAppearance() {
 function pageAppearance(name) { return WorkspaceTools.appearance(appearanceSettings,name); }
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#171717' : '#ffffff';
   const control = document.getElementById('theme-button');
   control.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
   control.setAttribute('aria-label',theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
@@ -153,7 +154,7 @@ function dashboard() {
   },0);
   return '<section class="hero"><div class="hero-copy"><p class="eyebrow">Student workspace</p><div class="page-heading"><span class="page-icon">' + icon(pageAppearance('dashboard').icon) + '</span><h1>Study Hub</h1></div>' +
     '<p class="subtitle">Your assignments, reading and ideas in one calm workspace.</p></div>' +
-    '<img class="hero-art" src="cover.svg" alt=""></section>' +
+    '</section>' +
     '<section class="stats" aria-label="Workspace summary">' +
     [['assignments','Open assignments',open],['reading','Pages left',pagesLeft],['checklists','Open tasks',tasks]].map(function (s) {
       return '<div class="stat"><div class="stat-top">' + icon(s[0]) + s[1] + '</div><strong>' + s[2] + '</strong></div>';
@@ -422,7 +423,7 @@ function render() {
 const fieldDefinitions = {
   assignments: [['title','Title','text'],['course','Class','text'],['dueDate','Due date','date'],['status','Status','select']],
   reading: [['title','Title','text'],['course','Class','text'],['pages','Total pages','number'],['read','Pages read','number'],['dueDate','Due date','date']],
-  notes: [['title','Title','text'],['icon','Page icon','icon'],['cover','Cover color','cover']],
+  notes: [['title','Title','text'],['icon','Page icon','icon'],['cover','Grayscale cover','cover']],
   checklists: [['title','Checklist name','text']]
 };
 function openEditor(type, index, parentId) {
@@ -441,7 +442,7 @@ function openEditor(type, index, parentId) {
       const selected = value || (kind === 'icon' ? 'notes' : 'lavender');
       control = '<select name="' + name + '">' + choices.map(function (choice) {
         return '<option value="' + choice + '"' + (choice === selected ? ' selected' : '') + '>' +
-          choice[0].toUpperCase() + choice.slice(1) + '</option>';
+          (kind === 'cover' ? WorkspaceTools.coverLabel(choice) : choice[0].toUpperCase() + choice.slice(1)) + '</option>';
       }).join('') + '</select>';
     } else if (kind === 'select') {
       control = '<select name="' + name + '">' + ['Not started','In progress','Done'].map(function (s) {
@@ -692,7 +693,7 @@ function openStyle() {
     return '<option value="' + name + '">' + name[0].toUpperCase() + name.slice(1) + '</option>';
   }).join('');
   coverSelect.innerHTML = WorkspaceTools.covers.map(function (name) {
-    return '<option value="' + name + '">' + name[0].toUpperCase() + name.slice(1) + '</option>';
+    return '<option value="' + name + '">' + WorkspaceTools.coverLabel(name) + '</option>';
   }).join('');
   iconSelect.value = current.icon; coverSelect.value = current.cover;
   previewStyle(); styleDialog.showModal();

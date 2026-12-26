@@ -27,7 +27,7 @@ function createWindow() {
   if (window && !window.isDestroyed()) { window.focus(); return; }
   window = new BrowserWindow({
     width:1200,height:820,minWidth:360,minHeight:500,
-    title:'Study Hub',show:!smokeTest,backgroundColor:'#fafaf7'
+    title:'Study Hub',show:!smokeTest,backgroundColor:'#ffffff'
   });
   window.webContents.setWindowOpenHandler(function ({url}) {
     if (url.startsWith('https://')) shell.openExternal(url);
