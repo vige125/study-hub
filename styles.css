@@ -86,3 +86,19 @@ form button {
 .assignment button {
   margin-top: 0.5rem;
 }
+
+#reading-list {
+  list-style: none;
+  padding: 0;
+}
+
+progress {
+  display: block;
+  width: 100%;
+  margin: 0.75rem 0;
+  accent-color: #315ab5;
+}
+
+.assignment input[type="number"] {
+  width: 5rem;
+}

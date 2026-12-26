@@ -6,6 +6,7 @@
   <title>Study Hub</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
+  <script src="reading.js" defer></script>
 </head>
 <body>
   <header>
@@ -37,6 +38,28 @@
       <p id="empty-message">No assignments yet.</p>
       <ul id="assignment-list"></ul>
       <p id="notice" role="status"></p>
+    </section>
+    <section class="card">
+      <h2>Add a reading</h2>
+      <form id="reading-form">
+        <label for="reading-title">Title</label>
+        <input id="reading-title" required maxlength="120" placeholder="Chapter 3">
+        <label for="reading-course">Class</label>
+        <input id="reading-course" required maxlength="80" placeholder="Intro to CS">
+        <label for="reading-pages">Total pages</label>
+        <input id="reading-pages" type="number" min="1" step="1" required>
+        <label for="reading-read">Pages read</label>
+        <input id="reading-read" type="number" min="0" step="1" value="0" required>
+        <label for="reading-due">Due date</label>
+        <input id="reading-due" type="date" required>
+        <button type="submit">Add reading</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Reading list</h2>
+      <p id="reading-empty">No readings yet.</p>
+      <ul id="reading-list"></ul>
+      <p id="reading-notice" role="status"></p>
     </section>
   </main>
 </body>
