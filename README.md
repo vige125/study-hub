@@ -4,10 +4,9 @@ A study dashboard built with plain HTML, CSS and JavaScript.
 
 ## Run locally
 
-Open Terminal and go to the project folder:
+Open Terminal in the project folder and run
 
 ```sh
-cd /Users/victor/Documents/Codex/2026-12-26/i-m-a-first-year-cs/study-hub
 python3 -m http.server 8000
 ```
 
