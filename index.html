@@ -8,9 +8,11 @@
   <link rel="stylesheet" href="styles.css">
   <script src="study-utils.js" defer></script>
   <script src="backup.js" defer></script>
+  <script src="workspace-tools.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#dashboard">
@@ -28,7 +30,11 @@
       <div class="topbar">
         <button id="menu-button" class="icon-button menu-button" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
         <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="crumb">Dashboard</strong></div>
-        <span class="local-badge"><i></i> Local workspace</span>
+        <div class="top-actions">
+          <button id="search-button" class="top-button" type="button" aria-label="Search workspace"><span aria-hidden="true">⌕</span><span class="button-label">Search</span><kbd id="search-shortcut">⌘ K</kbd></button>
+          <button id="theme-button" class="icon-button" type="button" aria-label="Switch color theme"></button>
+          <button id="style-button" class="icon-button" type="button" aria-label="Customize page appearance">◈</button>
+        </div>
       </div>
       <main id="main" tabindex="-1"></main>
     </div>
@@ -39,6 +45,21 @@
       <div id="editor-fields"></div>
       <p id="editor-error" class="error" role="alert"></p>
       <div class="dialog-actions"><button type="button" class="secondary" id="cancel-editor">Cancel</button><button class="primary" type="submit">Save</button></div>
+    </form>
+  </dialog>
+  <dialog id="search-dialog" aria-labelledby="search-title">
+    <div class="dialog-head"><h2 id="search-title">Search workspace</h2><button class="icon-button" id="close-search" type="button" aria-label="Close search">×</button></div>
+    <input id="global-search" type="search" placeholder="Search pages, notes and tasks…" aria-label="Search workspace">
+    <div id="search-results" class="search-results"></div>
+    <p class="meta">Use ↑ and ↓ to move, Enter to open, and Esc to close.</p>
+  </dialog>
+  <dialog id="style-dialog" aria-labelledby="style-title">
+    <form id="style-form">
+      <div class="dialog-head"><h2 id="style-title">Page appearance</h2><button class="icon-button" id="close-style" type="button" aria-label="Close appearance">×</button></div>
+      <div id="style-preview" class="style-preview"></div>
+      <div class="field"><label for="page-icon">Page icon</label><select id="page-icon" name="icon"></select></div>
+      <div class="field"><label for="page-cover">Cover color</label><select id="page-cover" name="cover"></select></div>
+      <div class="dialog-actions"><button class="secondary" type="button" id="cancel-style">Cancel</button><button class="primary" type="submit">Save appearance</button></div>
     </form>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>

@@ -10,6 +10,7 @@ const files = {
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/study-utils.js': ['study-utils.js', 'text/javascript; charset=utf-8'],
   '/backup.js': ['backup.js', 'text/javascript; charset=utf-8'],
+  '/workspace-tools.js': ['workspace-tools.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/cover.svg': ['cover.svg', 'image/svg+xml']
 };

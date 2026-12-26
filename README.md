@@ -36,6 +36,12 @@ If an older development server is already using port 8000, stop it in its Termin
 
 Data is saved in the browser's localStorage. Existing assignment and reading storage keys are preserved. Use the same browser and address to see your saved data. Clearing browser storage removes it.
 
+## Appearance and search
+
+Use the moon or sun button in the top bar to switch themes. The diamond button opens the current page's icon and cover settings. Notes also have their own icon and cover choices in the editor. Appearance preferences are saved on this device.
+
+Press **Cmd+K** on Mac or **Ctrl+K** on Windows to search workspace pages, assignments, readings, notes and checklist items. Use the arrow keys and Enter to open a result. Escape closes the search.
+
 ## JSON backups
 
 Open **Data backup → Download JSON backup** to save a copy of your workspace. To restore it, choose the JSON file on the same page and confirm. Restore replaces the current workspace, so export a fresh backup first if you want to keep it.

@@ -7,6 +7,8 @@ const icons = {
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
   integrations: '<path d="m9 3 2 2m3 3 3-3m-9 7 4 4m-6-6-2 2a5 5 0 0 0 7 7l2-2m-4-8 5-5 5 5-5 5"/>',
   backup: '<path d="M4 7h16v14H4zM3 3h18v4H3zM9 11h6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
+  moon: '<path d="M20 15a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>'
 };
@@ -42,6 +44,31 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { el.textContent = ''; }, 3500);
 }
+const appearanceKey = 'studyHubAppearance';
+let appearanceSettings = {pages:{}};
+try {
+  const savedAppearance = JSON.parse(localStorage.getItem(appearanceKey) || 'null');
+  if (savedAppearance && typeof savedAppearance === 'object') appearanceSettings = savedAppearance;
+} catch (error) { /* Use the default appearance. */ }
+function saveAppearance() {
+  try { localStorage.setItem(appearanceKey,JSON.stringify(appearanceSettings)); }
+  catch (error) { toast('Could not save appearance on this device.'); }
+}
+function pageAppearance(name) { return WorkspaceTools.appearance(appearanceSettings,name); }
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const control = document.getElementById('theme-button');
+  control.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
+  control.setAttribute('aria-label',theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+}
+const preferredTheme = appearanceSettings.theme ||
+  (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+setTheme(preferredTheme === 'dark' ? 'dark' : 'light');
+document.getElementById('theme-button').addEventListener('click', function () {
+  appearanceSettings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  setTheme(appearanceSettings.theme);
+  saveAppearance();
+});
 const pages = [
   ['dashboard','Dashboard'], ['assignments','Assignments'], ['reading','Reading list'],
   ['notes','Notes'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations'], ['backup','Data backup']
@@ -79,9 +106,14 @@ function button(action, label, index, type, style) {
 function addButton(type, label) {
   return button('add', icon('plus') + ' ' + label, null, type, 'primary');
 }
-function empty(text) { return '<p class="empty">' + text + '</p>'; }
+function empty(text) {
+  return '<div class="empty-state"><span class="empty-icon" aria-hidden="true">' + icon('dashboard') +
+    '</span><p>' + text + '</p></div>';
+}
 function head(title, subtitle, action) {
-  return '<div class="page-head"><div><h1>' + title + '</h1><p class="subtitle">' + subtitle + '</p></div>' + (action || '') + '</div>';
+  return '<div class="page-head"><div><div class="page-heading"><span class="page-icon">' +
+    icon(pageAppearance(page).icon) + '</span><h1>' + title + '</h1></div><p class="subtitle">' + subtitle +
+    '</p></div>' + (action || '') + '</div>';
 }
 function statusPill(status) {
   const cls = status === 'Done' ? 'done' : status === 'In progress' ? 'progress' : '';
@@ -112,7 +144,7 @@ function dashboard() {
   const tasks = data.checklists.reduce(function (n,l) {
     return n + (l.items || []).filter(function (i) { return !i.done; }).length;
   },0);
-  return '<section class="hero"><div class="hero-copy"><p class="eyebrow">Student workspace</p><h1>Study Hub</h1>' +
+  return '<section class="hero"><div class="hero-copy"><p class="eyebrow">Student workspace</p><div class="page-heading"><span class="page-icon">' + icon(pageAppearance('dashboard').icon) + '</span><h1>Study Hub</h1></div>' +
     '<p class="subtitle">Your assignments, reading and ideas in one calm workspace.</p></div>' +
     '<img class="hero-art" src="cover.svg" alt=""></section>' +
     '<section class="stats" aria-label="Workspace summary">' +
@@ -142,7 +174,9 @@ function noteCards() {
     return (r.note.title + ' ' + r.note.body).toLowerCase().includes(q);
   });
   return rows.length ? '<div class="note-grid">' + rows.map(function (r) {
-    return '<article class="note-card"><h3 class="entry-title">' + escapeText(r.note.title) + '</h3><p class="note-preview">' +
+    const style = WorkspaceTools.appearance({pages:{notes:{icon:r.note.icon,cover:r.note.cover}}},'notes');
+    return '<article class="note-card note-page" data-cover="' + style.cover + '"><div class="note-cover"></div>' +
+      '<div class="note-title">' + icon(style.icon) + '<h3 class="entry-title">' + escapeText(r.note.title) + '</h3></div><p class="note-preview">' +
       escapeText(r.note.body).slice(0,350) + '</p><div class="actions">' + button('edit','Edit',r.index,'notes') +
       button('delete','Delete',r.index,'notes','text-button danger') + '</div></article>';
   }).join('') + '</div>' : empty(q ? 'No notes match your search.' : 'No notes yet.');
@@ -234,12 +268,13 @@ function render() {
   page = pages.some(function (p) { return p[0] === requested; }) ? requested : 'dashboard';
   document.getElementById('navigation').innerHTML = pages.map(function (p) {
     return '<a href="#' + p[0] + '" class="nav-link' + (page === p[0] ? ' active' : '') + '"' +
-      (page === p[0] ? ' aria-current="page"' : '') + '>' + icon(p[0]) + p[1] + '</a>';
+      (page === p[0] ? ' aria-current="page"' : '') + '>' + icon(pageAppearance(p[0]).icon) + p[1] + '</a>';
   }).join('');
   document.getElementById('crumb').textContent = pages.find(function (p) { return p[0] === page; })[1];
   const views = {dashboard:dashboard, assignments:function () { return datePage('assignments'); },
     reading:function () { return datePage('reading'); }, notes:notesPage, checklists:checklistPage,
     calendar:calendarPage, integrations:integrationsPage, backup:backupPage};
+  main.dataset.cover = pageAppearance(page).cover;
   main.innerHTML = views[page]();
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('menu-button').setAttribute('aria-expanded','false');
@@ -248,7 +283,7 @@ function render() {
 const fieldDefinitions = {
   assignments: [['title','Title','text'],['course','Class','text'],['dueDate','Due date','date'],['status','Status','select']],
   reading: [['title','Title','text'],['course','Class','text'],['pages','Total pages','number'],['read','Pages read','number'],['dueDate','Due date','date']],
-  notes: [['title','Title','text'],['body','Note','textarea']],
+  notes: [['title','Title','text'],['body','Note','textarea'],['icon','Page icon','icon'],['cover','Cover color','cover']],
   checklists: [['title','Checklist name','text']]
 };
 function openEditor(type, index) {
@@ -262,7 +297,14 @@ function openEditor(type, index) {
     const name = f[0], label = f[1], kind = f[2];
     const value = existing[name] == null ? (name === 'read' ? 0 : '') : existing[name];
     let control;
-    if (kind === 'select') {
+    if (kind === 'icon' || kind === 'cover') {
+      const choices = kind === 'icon' ? WorkspaceTools.icons : WorkspaceTools.covers;
+      const selected = value || (kind === 'icon' ? 'notes' : 'lavender');
+      control = '<select name="' + name + '">' + choices.map(function (choice) {
+        return '<option value="' + choice + '"' + (choice === selected ? ' selected' : '') + '>' +
+          choice[0].toUpperCase() + choice.slice(1) + '</option>';
+      }).join('') + '</select>';
+    } else if (kind === 'select') {
       control = '<select name="' + name + '">' + ['Not started','In progress','Done'].map(function (s) {
         return '<option' + (s === value ? ' selected' : '') + '>' + s + '</option>';
       }).join('') + '</select>';
@@ -403,5 +445,110 @@ document.addEventListener('submit', function (event) {
   data.checklists[Number(f.dataset.listForm)].items.push({text:text,done:false});
   save('checklists'); render();
 });
-window.addEventListener('hashchange', function () { search = ''; render(); });
+let pendingFocus = null;
+function finishNavigation() {
+  render();
+  if (pendingFocus) {
+    const target = document.querySelector('[data-list="' + pendingFocus.index + '"][data-item="' + pendingFocus.itemIndex + '"]');
+    if (target) target.focus();
+    pendingFocus = null;
+  } else if (!editor.open) main.focus({preventScroll:true});
+}
+window.addEventListener('hashchange', function () { search = ''; finishNavigation(); });
+
+const searchDialog = document.getElementById('search-dialog');
+const globalSearch = document.getElementById('global-search');
+const searchResults = document.getElementById('search-results');
+let searchMatches = [];
+function updateSearch() {
+  searchMatches = WorkspaceTools.searchWorkspace(globalSearch.value,pages,data);
+  searchResults.innerHTML = searchMatches.length ? searchMatches.map(function (result,i) {
+    return '<button type="button" class="search-result" data-search-index="' + i + '">' +
+      icon(result.icon) + '<span><strong>' + escapeText(result.title) + '</strong><small>' +
+      escapeText(result.kind) + '</small></span></button>';
+  }).join('') : empty('No matches. Try a different word.');
+}
+function openSearch() {
+  if (editor.open || document.getElementById('style-dialog').open || searchDialog.open) return;
+  globalSearch.value = '';
+  updateSearch();
+  searchDialog.showModal();
+  globalSearch.focus();
+}
+function selectSearchResult(index) {
+  const result = searchMatches[index];
+  if (!result) return;
+  searchDialog.close();
+  const samePage = page === result.page;
+  if (result.itemIndex != null) pendingFocus = result;
+  location.hash = result.page;
+  if (samePage) finishNavigation();
+  else render();
+  if (result.index != null && result.itemIndex == null) openEditor(result.page,result.index);
+}
+document.querySelector('.skip-link').addEventListener('click',function (event) {
+  event.preventDefault(); main.focus(); main.scrollIntoView();
+});
+document.getElementById('search-button').addEventListener('click',openSearch);
+document.getElementById('close-search').addEventListener('click',function () { searchDialog.close(); });
+globalSearch.addEventListener('input',updateSearch);
+searchResults.addEventListener('click',function (event) {
+  const result = event.target.closest('[data-search-index]');
+  if (result) selectSearchResult(Number(result.dataset.searchIndex));
+});
+searchDialog.addEventListener('keydown',function (event) {
+  const buttons = Array.from(searchResults.querySelectorAll('button'));
+  const index = buttons.indexOf(document.activeElement);
+  if (event.key === 'Enter' && document.activeElement === globalSearch) {
+    event.preventDefault(); selectSearchResult(0);
+  } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && buttons.length) {
+    event.preventDefault();
+    if (event.key === 'ArrowDown') buttons[Math.min(index + 1,buttons.length - 1)].focus();
+    else if (index <= 0) globalSearch.focus();
+    else buttons[index - 1].focus();
+  }
+});
+document.addEventListener('keydown',function (event) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault(); openSearch();
+  }
+  if (event.key === 'Escape' && document.getElementById('sidebar').classList.contains('open')) {
+    document.getElementById('sidebar').classList.remove('open');
+    const menu = document.getElementById('menu-button');
+    menu.setAttribute('aria-expanded','false'); menu.focus();
+  }
+});
+const styleDialog = document.getElementById('style-dialog');
+const iconSelect = document.getElementById('page-icon');
+const coverSelect = document.getElementById('page-cover');
+function previewStyle() {
+  const preview = document.getElementById('style-preview');
+  preview.dataset.cover = coverSelect.value;
+  preview.innerHTML = '<span class="page-icon">' + icon(iconSelect.value) + '</span><strong>' +
+    escapeText(pages.find(function (p) { return p[0] === page; })[1]) + '</strong>';
+}
+function openStyle() {
+  const current = pageAppearance(page);
+  iconSelect.innerHTML = WorkspaceTools.icons.map(function (name) {
+    return '<option value="' + name + '">' + name[0].toUpperCase() + name.slice(1) + '</option>';
+  }).join('');
+  coverSelect.innerHTML = WorkspaceTools.covers.map(function (name) {
+    return '<option value="' + name + '">' + name[0].toUpperCase() + name.slice(1) + '</option>';
+  }).join('');
+  iconSelect.value = current.icon; coverSelect.value = current.cover;
+  previewStyle(); styleDialog.showModal();
+}
+document.getElementById('style-button').addEventListener('click',openStyle);
+document.getElementById('close-style').addEventListener('click',function () { styleDialog.close(); });
+document.getElementById('cancel-style').addEventListener('click',function () { styleDialog.close(); });
+iconSelect.addEventListener('change',previewStyle);
+coverSelect.addEventListener('change',previewStyle);
+document.getElementById('style-form').addEventListener('submit',function (event) {
+  event.preventDefault();
+  if (!appearanceSettings.pages || typeof appearanceSettings.pages !== 'object') appearanceSettings.pages = {};
+  appearanceSettings.pages[page] = {icon:iconSelect.value,cover:coverSelect.value};
+  saveAppearance(); styleDialog.close(); render(); toast('Page appearance saved.');
+});
+const shortcut = document.getElementById('search-shortcut');
+shortcut.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 render();
