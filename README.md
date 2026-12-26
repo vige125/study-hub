@@ -1,15 +1,64 @@
 # Study Hub
 
-A study dashboard built with plain HTML, CSS and JavaScript.
+A local student workspace with a Notion-inspired sidebar, dashboard and pages. Built with HTML, CSS, JavaScript and a small Node.js server.
 
-## Run locally
+## Start on your Mac
 
-Open Terminal in the project folder and run
+You need Node.js 22 or newer. In Terminal, open the project folder and run
 
 ```sh
-python3 -m http.server 8000
+npm start
 ```
 
-Open http://localhost:8000 in Safari or another browser. Press Control+C in Terminal to stop the server.
+Open [http://localhost:8000](http://localhost:8000) in Safari. Press Control+C in Terminal to stop a server started this way.
 
-Assignments are saved in this browser's localStorage. Use the same browser and address to see them again.
+### Desktop launcher
+
+Double-click **Study Hub** on your Desktop. It starts the local server if needed and opens Safari. The launcher refers to this project folder, so recreate it if you move the project.
+
+To create the launcher on another Mac, run
+
+```sh
+./scripts/create-mac-app.sh
+```
+
+If an older development server is already using port 8000, stop it in its Terminal first. The desktop launcher keeps its server running in the background. Its log is in `~/Library/Application Support/Study Hub/server.log`.
+
+## Features
+
+- Dashboard with upcoming work and workspace totals
+- Assignments with due dates, status, editing and deletion
+- Reading list with page counts and progress
+- Notes with editing, deletion and search
+- Multiple checklists with checkable items
+- Monthly calendar
+- Responsive sidebar for phones and laptops
+
+Data is saved in the browser's localStorage. Existing assignment and reading storage keys are preserved. Use the same browser and address to see your saved data. Clearing browser storage removes it.
+
+## Canvas import
+
+1. Copy `.env.example` to `.env` in the project folder.
+2. Enter your Canvas calendar feed URL after `CANVAS_FEED_URL=` in that local file.
+3. Restart the server and choose **Integrations → Import Canvas assignments**.
+
+The server reads the feed. Import matches events by their calendar UID, so repeating an import updates matching entries and preserves their status. Feed events with a title, ID and start date are imported. Dates use the date shown in the feed's start value. Recurring event expansion is not supported.
+
+The feed URL stays in your local `.env` file, which Git ignores. Never put it in a commit.
+
+## Google Calendar
+
+Use **Google Calendar** on an assignment or reading to open a prefilled all-day event. Review it and save it in Google Calendar. Direct OAuth synchronization is not implemented.
+
+## Tests
+
+Run `npm test` to test the calendar feed parser. The app uses no third-party packages.
+
+## Project files
+
+- `index.html` contains the workspace shell and editor.
+- `styles.css` controls the layout and responsive styles.
+- `app.js` renders pages and saves browser data.
+- `server/server.js` serves the app and imports the configured feed.
+- `server/ical.js` reads calendar events.
+- `scripts/` contains Mac launcher and icon tools.

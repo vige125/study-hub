@@ -1,0 +1,55 @@
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseCanvasFeed } = require('./ical');
+
+const root = path.resolve(__dirname, '..');
+const files = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['index.html', 'text/html; charset=utf-8'],
+  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/cover.svg': ['cover.svg', 'image/svg+xml']
+};
+function json(res, status, body) {
+  res.writeHead(status, {'Content-Type':'application/json; charset=utf-8'});
+  res.end(JSON.stringify(body));
+}
+const server = http.createServer(async function (req, res) {
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname === '/api/status' && req.method === 'GET') {
+    json(res, 200, {app:'study-hub'});
+    return;
+  }
+  if (pathname === '/api/canvas/import' && req.method === 'POST') {
+    if (!process.env.CANVAS_FEED_URL) {
+      json(res, 503, {error:'Add CANVAS_FEED_URL to your local .env file and restart the server.'});
+      return;
+    }
+    try {
+      const response = await fetch(process.env.CANVAS_FEED_URL, {signal:AbortSignal.timeout(15000)});
+      if (!response.ok) throw new Error('Feed unavailable');
+      const text = await response.text();
+      if (!text.includes('BEGIN:VCALENDAR')) throw new Error('Invalid feed');
+      json(res, 200, {assignments:parseCanvasFeed(text)});
+    } catch (error) {
+      json(res, 502, {error:'Could not read the Canvas calendar feed. Check your local configuration.'});
+    }
+    return;
+  }
+  if (req.method === 'GET' && Object.hasOwn(files, pathname)) {
+    const file = files[pathname];
+    fs.readFile(path.join(root, file[0]), function (error, content) {
+      if (error) { res.writeHead(500); res.end('Could not load file.'); return; }
+      res.writeHead(200, {'Content-Type':file[1]});
+      res.end(content);
+    });
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
+});
+const port = Number(process.env.PORT || 8000);
+server.listen(port, '127.0.0.1', function () {
+  console.log('Study Hub is running at http://localhost:' + port);
+});

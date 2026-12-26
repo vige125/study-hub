@@ -3,64 +3,42 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
   <title>Study Hub</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
-  <script src="reading.js" defer></script>
 </head>
 <body>
-  <header>
-    <h1>Study Hub</h1>
-    <p>Your space to organize schoolwork.</p>
-  </header>
-  <main>
-    <section class="card">
-      <h2>Add an assignment</h2>
-      <form id="assignment-form">
-        <label for="title">Title</label>
-        <input id="title" required maxlength="120" placeholder="Chapter 2 problems">
-        <label for="course">Class</label>
-        <input id="course" required maxlength="80" placeholder="Intro to CS">
-        <label for="due-date">Due date</label>
-        <input id="due-date" type="date" required>
-        <label for="status">Status</label>
-        <select id="status">
-          <option>Not started</option>
-          <option>In progress</option>
-          <option>Done</option>
-        </select>
-        <button type="submit">Add assignment</button>
-      </form>
-    </section>
-    <section class="card">
-      <h2>Assignments</h2>
-      <p>Sorted by due date, earliest first.</p>
-      <p id="empty-message">No assignments yet.</p>
-      <ul id="assignment-list"></ul>
-      <p id="notice" role="status"></p>
-    </section>
-    <section class="card">
-      <h2>Add a reading</h2>
-      <form id="reading-form">
-        <label for="reading-title">Title</label>
-        <input id="reading-title" required maxlength="120" placeholder="Chapter 3">
-        <label for="reading-course">Class</label>
-        <input id="reading-course" required maxlength="80" placeholder="Intro to CS">
-        <label for="reading-pages">Total pages</label>
-        <input id="reading-pages" type="number" min="1" step="1" required>
-        <label for="reading-read">Pages read</label>
-        <input id="reading-read" type="number" min="0" step="1" value="0" required>
-        <label for="reading-due">Due date</label>
-        <input id="reading-due" type="date" required>
-        <button type="submit">Add reading</button>
-      </form>
-    </section>
-    <section class="card">
-      <h2>Reading list</h2>
-      <p id="reading-empty">No readings yet.</p>
-      <ul id="reading-list"></ul>
-      <p id="reading-notice" role="status"></p>
-    </section>
-  </main>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#dashboard">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span><strong>Study Hub</strong><small>Student workspace</small></span>
+      </a>
+      <div class="side-label">Workspace</div>
+      <nav id="navigation" aria-label="Workspace navigation"></nav>
+      <div class="sidebar-footer">
+        <span class="avatar">SH</span>
+        <span><strong>My workspace</strong><small>Saved on this device</small></span>
+      </div>
+    </aside>
+    <div class="workspace">
+      <div class="topbar">
+        <button id="menu-button" class="icon-button menu-button" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
+        <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="crumb">Dashboard</strong></div>
+        <span class="local-badge"><i></i> Local workspace</span>
+      </div>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog id="editor">
+    <form id="editor-form">
+      <div class="dialog-head"><h2 id="editor-title"></h2><button class="icon-button" type="button" id="close-editor" aria-label="Close">×</button></div>
+      <div id="editor-fields"></div>
+      <p id="editor-error" class="error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="secondary" id="cancel-editor">Cancel</button><button class="primary" type="submit">Save</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

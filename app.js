@@ -1,99 +1,358 @@
-const storageKey = "studyHubAssignments";
-const form = document.getElementById("assignment-form");
-const list = document.getElementById("assignment-list");
-const emptyMessage = document.getElementById("empty-message");
-const notice = document.getElementById("notice");
-
-let assignments = [];
-
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-  if (Array.isArray(saved)) assignments = saved;
-} catch (error) {
-  notice.textContent = "Saved assignments could not be loaded.";
+const icons = {
+  dashboard: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
+  assignments: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
+  reading: '<path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v13"/>',
+  notes: '<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>',
+  checklists: '<rect x="3" y="4" width="6" height="6" rx="1"/><path d="m4 7 2 2 3-4M12 7h9"/><rect x="3" y="14" width="6" height="6" rx="1"/><path d="M12 17h9"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
+  integrations: '<path d="m9 3 2 2m3 3 3-3m-9 7 4 4m-6-6-2 2a5 5 0 0 0 7 7l2-2m-4-8 5-5 5 5-5 5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>'
+};
+function icon(name) {
+  return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' + (icons[name] || '') + '</svg>';
 }
-
-function saveAssignments() {
+function escapeText(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function load(key) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(assignments));
-    notice.textContent = "";
-  } catch (error) {
-    notice.textContent = "Could not save in this browser. Changes may be lost on refresh.";
+    const data = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(data) ? data : [];
+  } catch (error) { return []; }
+}
+const keys = {
+  assignments: 'studyHubAssignments', reading: 'studyHubReadings',
+  notes: 'studyHubNotes', checklists: 'studyHubChecklists'
+};
+const data = {};
+Object.keys(keys).forEach(function (type) { data[type] = load(keys[type]); });
+function save(type) {
+  try { localStorage.setItem(keys[type], JSON.stringify(data[type])); return true; }
+  catch (error) { toast('Could not save to this browser. Check available storage.'); return false; }
+}
+let toastTimer;
+function toast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.textContent = ''; }, 3500);
+}
+const pages = [
+  ['dashboard','Dashboard'], ['assignments','Assignments'], ['reading','Reading list'],
+  ['notes','Notes'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations']
+];
+const main = document.getElementById('main');
+const editor = document.getElementById('editor');
+const editorForm = document.getElementById('editor-form');
+let page = 'dashboard';
+let editing = null;
+let search = '';
+let month = new Date();
+month.setDate(1);
+
+function localDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function dateLabel(value) {
+  if (!value) return 'No date';
+  const d = new Date(value + 'T12:00:00');
+  return isNaN(d.getTime()) ? value : d.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'});
+}
+function sorted(type) {
+  return data[type].map(function (entry, index) { return {entry:entry,index:index,type:type}; })
+    .sort(function (a,b) { return (a.entry.dueDate || '9999').localeCompare(b.entry.dueDate || '9999'); });
+}
+function allDates() {
+  return sorted('assignments').concat(sorted('reading')).sort(function (a,b) {
+    return (a.entry.dueDate || '9999').localeCompare(b.entry.dueDate || '9999');
+  });
+}
+function button(action, label, index, type, style) {
+  return '<button type="button" class="' + (style || 'text-button') + '" data-action="' + action +
+    '" data-index="' + (index == null ? '' : index) + '" data-type="' + (type || '') + '">' + label + '</button>';
+}
+function addButton(type, label) {
+  return button('add', icon('plus') + ' ' + label, null, type, 'primary');
+}
+function empty(text) { return '<p class="empty">' + text + '</p>'; }
+function head(title, subtitle, action) {
+  return '<div class="page-head"><div><h1>' + title + '</h1><p class="subtitle">' + subtitle + '</p></div>' + (action || '') + '</div>';
+}
+function statusPill(status) {
+  const cls = status === 'Done' ? 'done' : status === 'In progress' ? 'progress' : '';
+  return '<span class="pill ' + cls + '">' + escapeText(status || 'Not started') + '</span>';
+}
+function dateEntry(record, compact) {
+  const e = record.entry, type = record.type, index = record.index;
+  const status = type === 'assignments' ? statusPill(e.status) : '<span class="pill done">Reading</span>';
+  let html = '<div class="entry"><div class="entry-head"><div><h3 class="entry-title">' + escapeText(e.title) +
+    '</h3><p class="meta">' + escapeText(e.course) + ' · ' + dateLabel(e.dueDate) + '</p></div>' + status + '</div>';
+  if (!compact) {
+    if (type === 'reading') {
+      html += '<progress max="' + Number(e.pages) + '" value="' + Number(e.read) + '" aria-label="Reading progress"></progress>' +
+        '<p class="meta">' + Number(e.read) + ' of ' + Number(e.pages) + ' pages read</p>';
+    }
+    html += '<div class="actions">' + button('edit','Edit',index,type) +
+      button('google','Google Calendar',index,type) + button('delete','Delete',index,type,'text-button danger') + '</div>';
   }
+  return html + '</div>';
+}
+function dashboard() {
+  const upcoming = allDates().filter(function (r) { return r.type !== 'assignments' || r.entry.status !== 'Done'; }).slice(0,5);
+  const open = data.assignments.filter(function (a) { return a.status !== 'Done'; }).length;
+  const pagesLeft = data.reading.reduce(function (n,r) { return n + Math.max(0, Number(r.pages)-Number(r.read)); },0);
+  const tasks = data.checklists.reduce(function (n,l) {
+    return n + (l.items || []).filter(function (i) { return !i.done; }).length;
+  },0);
+  return '<section class="hero"><div class="hero-copy"><p class="eyebrow">Student workspace</p><h1>Study Hub</h1>' +
+    '<p class="subtitle">Your assignments, reading and ideas in one calm workspace.</p></div>' +
+    '<img class="hero-art" src="cover.svg" alt=""></section>' +
+    '<section class="stats" aria-label="Workspace summary">' +
+    [['assignments','Open assignments',open],['reading','Pages left',pagesLeft],['checklists','Open tasks',tasks]].map(function (s) {
+      return '<div class="stat"><div class="stat-top">' + icon(s[0]) + s[1] + '</div><strong>' + s[2] + '</strong></div>';
+    }).join('') + '</section>' +
+    '<div class="dashboard-grid"><section class="panel"><div class="section-head"><h2>Upcoming work</h2>' +
+    '<a class="text-button" href="#calendar">Calendar ' + icon('arrow') + '</a></div><div class="stack">' +
+    (upcoming.length ? upcoming.map(function (r) { return dateEntry(r,true); }).join('') : empty('Add an assignment or reading to see it here.')) +
+    '</div></section><section class="panel"><div class="section-head"><h2>Quick add</h2></div><div class="stack">' +
+    [['assignments','Assignment'],['reading','Reading'],['notes','Note'],['checklists','Checklist']].map(function (x) {
+      return button('add',icon('plus') + ' ' + x[1],null,x[0],'secondary');
+    }).join('') + '</div></section></div>';
+}
+function datePage(type) {
+  const isReading = type === 'reading';
+  const title = isReading ? 'Reading list' : 'Assignments';
+  const rows = sorted(type);
+  return head(title, isReading ? 'Track pages and reading deadlines.' : 'Keep track of your work, sorted by due date.',
+    addButton(type,isReading ? 'Add reading' : 'Add assignment')) +
+    '<div class="stack">' + (rows.length ? rows.map(function (r) { return dateEntry(r,false); }).join('') :
+      empty(isReading ? 'Your reading list is empty.' : 'No assignments yet.')) + '</div>';
+}
+function noteCards() {
+  const q = search.toLowerCase();
+  const rows = data.notes.map(function (n,i) { return {note:n,index:i}; }).filter(function (r) {
+    return (r.note.title + ' ' + r.note.body).toLowerCase().includes(q);
+  });
+  return rows.length ? '<div class="note-grid">' + rows.map(function (r) {
+    return '<article class="note-card"><h3 class="entry-title">' + escapeText(r.note.title) + '</h3><p class="note-preview">' +
+      escapeText(r.note.body).slice(0,350) + '</p><div class="actions">' + button('edit','Edit',r.index,'notes') +
+      button('delete','Delete',r.index,'notes','text-button danger') + '</div></article>';
+  }).join('') + '</div>' : empty(q ? 'No notes match your search.' : 'No notes yet.');
+}
+function notesPage() {
+  return head('Notes','Capture ideas and find them again.',addButton('notes','New note')) +
+    '<div class="toolbar"><input class="search" id="note-search" type="search" placeholder="Search notes…" aria-label="Search notes" value="' +
+    escapeText(search) + '"></div><div id="note-results">' + noteCards() + '</div>';
+}
+function checklistPage() {
+  return head('Checklists','Break work into smaller steps.',addButton('checklists','New checklist')) +
+    '<div class="note-grid">' + (data.checklists.length ? data.checklists.map(function (list,i) {
+      const items = list.items || [];
+      return '<section class="note-card"><h3>' + escapeText(list.title) + '</h3><p class="meta">' +
+        items.filter(function (t) { return t.done; }).length + ' of ' + items.length + ' complete</p>' +
+        items.map(function (t,j) {
+          return '<label class="check-row"><input type="checkbox" data-list="' + i + '" data-item="' + j + '"' +
+            (t.done ? ' checked' : '') + '><span class="' + (t.done ? 'checked' : '') + '">' + escapeText(t.text) +
+            '</span></label>' + button('remove-item','Remove',j,String(i));
+        }).join('') +
+        '<form class="inline-form" data-list-form="' + i + '"><input name="item" required maxlength="160" placeholder="New item" aria-label="New checklist item"><button class="secondary">Add</button></form>' +
+        '<div class="actions">' + button('edit','Rename',i,'checklists') + button('delete','Delete',i,'checklists','text-button danger') + '</div></section>';
+    }).join('') : empty('Create a checklist to get started.')) + '</div>';
+}
+function calendarPage() {
+  const year = month.getFullYear(), m = month.getMonth();
+  const start = new Date(year,m,1).getDay(), count = new Date(year,m+1,0).getDate();
+  const dates = allDates();
+  let cells = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function (d) { return '<div class="day-name">' + d + '</div>'; }).join('');
+  for (let i=0; i<Math.ceil((start+count)/7)*7; i++) {
+    const day = i-start+1;
+    if (day < 1 || day > count) { cells += '<div class="day"></div>'; continue; }
+    const key = localDate(new Date(year,m,day));
+    const events = dates.filter(function (r) { return r.entry.dueDate === key; });
+    cells += '<div class="day' + (key === localDate(new Date()) ? ' today' : '') + '"><span class="day-number">' + day + '</span>' +
+      events.map(function (r) { return button('edit',escapeText(r.entry.title),r.index,r.type,'calendar-event'); }).join('') + '</div>';
+  }
+  return head('Calendar','Assignments and reading deadlines by month.') +
+    '<div class="toolbar"><h2>' + month.toLocaleDateString(undefined,{month:'long',year:'numeric'}) + '</h2><div class="actions">' +
+    button('prev','Previous',null,null,'secondary') + button('today','Today',null,null,'secondary') +
+    button('next','Next',null,null,'secondary') + '</div></div><div class="calendar-grid">' + cells + '</div>';
+}
+function integrationsPage() {
+  return head('Integrations','Bring deadlines into your workspace and calendar.') +
+    '<div class="stack"><section class="panel"><h2>Canvas calendar</h2><p class="subtitle">Import assignments from the Canvas feed configured on the local server. Reimporting updates matching events.</p><div class="actions">' +
+    button('import-canvas','Import Canvas assignments',null,null,'primary') + '</div></section>' +
+    '<section class="panel"><h2>Google Calendar</h2><p class="subtitle">Open Google Calendar from any assignment or reading to review and save its date. Direct OAuth syncing is not connected.</p>' +
+    '<div class="actions"><a class="text-button" href="#assignments">Go to assignments ' + icon('arrow') + '</a></div></section></div>';
+}
+function render() {
+  const requested = location.hash.slice(1) || 'dashboard';
+  page = pages.some(function (p) { return p[0] === requested; }) ? requested : 'dashboard';
+  document.getElementById('navigation').innerHTML = pages.map(function (p) {
+    return '<a href="#' + p[0] + '" class="nav-link' + (page === p[0] ? ' active' : '') + '"' +
+      (page === p[0] ? ' aria-current="page"' : '') + '>' + icon(p[0]) + p[1] + '</a>';
+  }).join('');
+  document.getElementById('crumb').textContent = pages.find(function (p) { return p[0] === page; })[1];
+  const views = {dashboard:dashboard, assignments:function () { return datePage('assignments'); },
+    reading:function () { return datePage('reading'); }, notes:notesPage, checklists:checklistPage,
+    calendar:calendarPage, integrations:integrationsPage};
+  main.innerHTML = views[page]();
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('menu-button').setAttribute('aria-expanded','false');
 }
 
-function renderAssignments() {
-  list.textContent = "";
-  assignments.sort(function (a, b) {
-    return a.dueDate.localeCompare(b.dueDate);
-  });
-  emptyMessage.hidden = assignments.length > 0;
-
-  assignments.forEach(function (assignment) {
-    const item = document.createElement("li");
-    item.className = "assignment";
-
-    const title = document.createElement("h3");
-    title.textContent = assignment.title;
-
-    const details = document.createElement("p");
-    details.textContent = assignment.course + " · Due " + assignment.dueDate;
-
-    const statusLabel = document.createElement("label");
-    statusLabel.textContent = "Status ";
-
-    const status = document.createElement("select");
-    ["Not started", "In progress", "Done"].forEach(function (name) {
-      const option = document.createElement("option");
-      option.value = name;
-      option.textContent = name;
-      status.appendChild(option);
-    });
-    status.value = assignment.status;
-    status.addEventListener("change", function () {
-      assignment.status = status.value;
-      saveAssignments();
-    });
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "Delete";
-    remove.addEventListener("click", function () {
-      assignments = assignments.filter(function (entry) {
-        return entry !== assignment;
-      });
-      saveAssignments();
-      renderAssignments();
-    });
-
-    statusLabel.appendChild(status);
-    item.appendChild(title);
-    item.appendChild(details);
-    item.appendChild(statusLabel);
-    item.appendChild(remove);
-    list.appendChild(item);
-  });
+const fieldDefinitions = {
+  assignments: [['title','Title','text'],['course','Class','text'],['dueDate','Due date','date'],['status','Status','select']],
+  reading: [['title','Title','text'],['course','Class','text'],['pages','Total pages','number'],['read','Pages read','number'],['dueDate','Due date','date']],
+  notes: [['title','Title','text'],['body','Note','textarea']],
+  checklists: [['title','Checklist name','text']]
+};
+function openEditor(type, index) {
+  const existing = index == null ? {} : data[type][index];
+  if (!existing || !fieldDefinitions[type]) return;
+  editing = {type:type,index:index};
+  const singular = {assignments:'assignment',reading:'reading',notes:'note',checklists:'checklist'}[type];
+  document.getElementById('editor-title').textContent = (index == null ? 'New ' : 'Edit ') + singular;
+  document.getElementById('editor-error').textContent = '';
+  document.getElementById('editor-fields').innerHTML = fieldDefinitions[type].map(function (f) {
+    const name = f[0], label = f[1], kind = f[2];
+    const value = existing[name] == null ? (name === 'read' ? 0 : '') : existing[name];
+    let control;
+    if (kind === 'select') {
+      control = '<select name="' + name + '">' + ['Not started','In progress','Done'].map(function (s) {
+        return '<option' + (s === value ? ' selected' : '') + '>' + s + '</option>';
+      }).join('') + '</select>';
+    } else if (kind === 'textarea') {
+      control = '<textarea name="' + name + '" placeholder="Write your note…">' + escapeText(value) + '</textarea>';
+    } else {
+      const limits = kind === 'number' ? ' min="' + (name === 'pages' ? '1' : '0') + '" step="1"' : kind === 'text' ? ' maxlength="120"' : '';
+      control = '<input name="' + name + '" type="' + kind + '" value="' + escapeText(value) + '" required' + limits + '>';
+    }
+    return '<label class="field">' + label + control + '</label>';
+  }).join('');
+  editor.showModal();
 }
-
-form.addEventListener("submit", function (event) {
+editorForm.addEventListener('submit', function (event) {
   event.preventDefault();
-  const title = document.getElementById("title").value.trim();
-  const course = document.getElementById("course").value.trim();
-  if (!title || !course) {
-    notice.textContent = "Enter a title and class.";
+  if (!editing) return;
+  const values = Object.fromEntries(new FormData(editorForm).entries());
+  Object.keys(values).forEach(function (k) { if (typeof values[k] === 'string') values[k] = values[k].trim(); });
+  if (!values.title || ('course' in values && !values.course)) {
+    document.getElementById('editor-error').textContent = 'Enter a title and any required class.';
     return;
   }
-
-  assignments.push({
-    title: title,
-    course: course,
-    dueDate: document.getElementById("due-date").value,
-    status: document.getElementById("status").value
-  });
-
-  saveAssignments();
-  renderAssignments();
-  form.reset();
+  if (editing.type === 'reading') {
+    values.pages = Number(values.pages);
+    values.read = Number(values.read);
+    if (values.read > values.pages) {
+      document.getElementById('editor-error').textContent = 'Pages read cannot exceed total pages.';
+      return;
+    }
+  }
+  if (editing.index == null) {
+    if (editing.type === 'checklists') values.items = [];
+    data[editing.type].push(values);
+  } else {
+    Object.assign(data[editing.type][editing.index],values);
+  }
+  const saved = save(editing.type);
+  editor.close();
+  render();
+  if (saved) toast('Saved to your workspace.');
 });
-
-renderAssignments();
+document.getElementById('close-editor').addEventListener('click', function () { editor.close(); });
+document.getElementById('cancel-editor').addEventListener('click', function () { editor.close(); });
+document.getElementById('menu-button').addEventListener('click', function () {
+  const open = document.getElementById('sidebar').classList.toggle('open');
+  this.setAttribute('aria-expanded',String(open));
+});
+function googleEvent(type,index) {
+  const e = data[type][index];
+  if (!e || !e.dueDate) return;
+  const start = e.dueDate.replace(/-/g,'');
+  const next = new Date(e.dueDate + 'T12:00:00');
+  next.setDate(next.getDate()+1);
+  const params = new URLSearchParams({
+    action:'TEMPLATE', text:e.title, dates:start + '/' + localDate(next).replace(/-/g,''),
+    details:(type === 'reading' ? 'Reading' : 'Assignment') + ' · ' + e.course
+  });
+  window.open('https://calendar.google.com/calendar/render?' + params.toString(),'_blank','noopener');
+}
+async function importCanvas(buttonElement) {
+  buttonElement.disabled = true;
+  try {
+    const response = await fetch('/api/canvas/import',{method:'POST'});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Import failed.');
+    let added = 0, updated = 0;
+    result.assignments.forEach(function (incoming) {
+      const existing = data.assignments.find(function (a) { return a.canvasUid === incoming.canvasUid; });
+      if (existing) {
+        Object.assign(existing,{title:incoming.title,course:incoming.course,dueDate:incoming.dueDate});
+        updated++;
+      } else {
+        data.assignments.push(incoming);
+        added++;
+      }
+    });
+    if (save('assignments')) toast(added + ' added, ' + updated + ' updated.');
+  } catch (error) {
+    toast(error.message === 'Failed to fetch' ? 'Start the Study Hub server to import Canvas.' : error.message);
+  } finally {
+    buttonElement.disabled = false;
+  }
+}
+document.addEventListener('click', function (event) {
+  const target = event.target.closest('[data-action]');
+  if (!target) return;
+  const action = target.dataset.action, type = target.dataset.type;
+  const index = target.dataset.index === '' ? null : Number(target.dataset.index);
+  if (action === 'add') openEditor(type,null);
+  if (action === 'edit') openEditor(type,index);
+  if (action === 'delete' && data[type] && data[type][index]) {
+    if (!window.confirm('Delete this item? This cannot be undone.')) return;
+    data[type].splice(index,1);
+    save(type); render();
+  }
+  if (action === 'remove-item') {
+    data.checklists[Number(type)].items.splice(index,1);
+    save('checklists'); render();
+  }
+  if (action === 'google') googleEvent(type,index);
+  if (action === 'prev' || action === 'next') {
+    month = new Date(month.getFullYear(),month.getMonth() + (action === 'next' ? 1 : -1),1);
+    render();
+  }
+  if (action === 'today') { month = new Date(); month.setDate(1); render(); }
+  if (action === 'import-canvas') importCanvas(target);
+});
+document.addEventListener('input', function (event) {
+  if (event.target.id === 'note-search') {
+    search = event.target.value;
+    document.getElementById('note-results').innerHTML = noteCards();
+  }
+});
+document.addEventListener('change', function (event) {
+  if (event.target.matches('[data-list][data-item]')) {
+    const list = data.checklists[Number(event.target.dataset.list)];
+    list.items[Number(event.target.dataset.item)].done = event.target.checked;
+    save('checklists');
+    const focus = [event.target.dataset.list,event.target.dataset.item];
+    render();
+    const replacement = document.querySelector('[data-list="' + focus[0] + '"][data-item="' + focus[1] + '"]');
+    if (replacement) replacement.focus();
+  }
+});
+document.addEventListener('submit', function (event) {
+  const f = event.target;
+  if (!f.matches('[data-list-form]')) return;
+  event.preventDefault();
+  const text = f.elements.namedItem('item').value.trim();
+  if (!text) return;
+  data.checklists[Number(f.dataset.listForm)].items.push({text:text,done:false});
+  save('checklists'); render();
+});
+window.addEventListener('hashchange', function () { search = ''; render(); });
+render();
