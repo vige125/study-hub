@@ -1,4 +1,5 @@
 const icons = {
+  classes: '<path d="M3 6h7l2 2h9v12H3zM3 6V4h7l2 2h7v2"/>',
   dashboard: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
   assignments: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
   reading: '<path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v13"/>',
@@ -29,7 +30,7 @@ function load(key) {
 const keys = {
   assignments: 'studyHubAssignments', reading: 'studyHubReadings',
   notes: 'studyHubNotes', checklists: 'studyHubChecklists',
-  deletedCanvas: 'studyHubDeletedCanvasUids'
+  deletedCanvas: 'studyHubDeletedCanvasUids', classes:'studyHubClasses'
 };
 const data = {};
 Object.keys(keys).forEach(function (type) { data[type] = load(keys[type]); });
@@ -71,7 +72,7 @@ document.getElementById('theme-button').addEventListener('click', function () {
   saveAppearance();
 });
 const pages = [
-  ['dashboard','Dashboard'], ['assignments','Assignments'], ['reading','Reading list'],
+  ['dashboard','Dashboard'], ['classes','Classes'], ['assignments','Assignments'], ['reading','Reading list'],
   ['notes','Notes'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations'], ['backup','Data backup']
 ];
 const main = document.getElementById('main');
@@ -81,6 +82,7 @@ let page = 'dashboard';
 let editing = null;
 let search = '';
 let activeNoteId = null;
+let activeClass = null;
 let noteSaveTimer;
 let noteDirty = false;
 
@@ -277,6 +279,47 @@ function datePage(type) {
     '<div class="stack">' + (rows.length ? rows.map(function (r) { return dateEntry(r,false); }).join('') :
       empty('Your reading list is empty.')) + '</div>';
 }
+function classesPage() {
+  if (!activeClass) {
+    const names = StudyClasses.names(data);
+    return head('Classes','Open a class to see its notes, assignments and reading.',addButton('classes','New class')) +
+      (names.length ? '<div class="note-grid">' + names.map(function (name) {
+        const group = StudyClasses.collect(data,name);
+        return '<a class="note-card class-card" href="' + StudyClasses.route(name) + '"><h2>' + escapeText(name) +
+          '</h2><p class="meta">' + group.notes.length + ' notes · ' + group.assignments.length +
+          ' assignments · ' + group.reading.length + ' readings</p></a>';
+      }).join('') + '</div>' : empty('Create a class or add a class name to an assignment or reading.'));
+  }
+  const group = StudyClasses.collect(data,activeClass);
+  const dated = function (type) {
+    return group[type].slice().sort(function (a,b) {
+      return (a.entry.dueDate || '9999').localeCompare(b.entry.dueDate || '9999');
+    });
+  };
+  const section = function (title, content, action) {
+    return '<section class="panel"><div class="section-head"><h2>' + title + '</h2>' + action + '</div>' + content + '</section>';
+  };
+  const entries = function (type) {
+    const rows = dated(type);
+    return rows.length ? '<div class="stack">' + rows.map(function (r) {
+      return dateEntry(r,false);
+    }).join('') + '</div>' : empty('Nothing here yet.');
+  };
+  const notes = group.notes.length ? group.notes.map(function (r) {
+    return '<a class="subpage-link" href="' + noteRoute(r.entry.id) + '">' + icon('notes') +
+      escapeText(r.entry.title || 'Untitled') + '</a>';
+  }).join('') : empty('Add a note or link an existing note through Page settings.');
+  return '<a class="text-button" href="#classes">← All classes</a>' +
+    head(escapeText(activeClass),'Your class workspace.') +
+    '<div class="template-toolbar"><label class="field">Study template<select id="class-template">' +
+    Object.entries(StudyClasses.templates).map(function (pair) {
+      return '<option value="' + pair[0] + '">' + escapeText(pair[1].label) + '</option>';
+    }).join('') + '</select></label><button type="button" class="secondary" data-action="template-note">New from template</button></div>' +
+    '<div class="class-sections">' +
+    section('Notes',notes,button('class-add','New note',null,'notes','secondary')) +
+    section('Assignments',entries('assignments'),button('class-add','Add assignment',null,'assignments','secondary')) +
+    section('Reading',entries('reading'),button('class-add','Add reading',null,'reading','secondary')) + '</div>';
+}
 function makeNoteId() {
   return window.crypto && crypto.randomUUID ? crypto.randomUUID() :
     'note-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
@@ -314,7 +357,11 @@ function notesPage() {
     escapeText(search) + '"><div class="actions">' +
     '<button class="secondary" type="button" data-action="import-md">Import .md</button>' +
     (initializeNotes() ? '<button class="secondary" type="button" data-action="migrate-notes">Back up and convert</button>' : '') +
-    '</div></div><div id="note-results">' + noteCards() + '</div>';
+    '</div></div><div class="template-toolbar"><label class="field">Study template<select id="note-template">' +
+    Object.entries(StudyClasses.templates).map(function (pair) {
+      return '<option value="' + pair[0] + '">' + escapeText(pair[1].label) + '</option>';
+    }).join('') + '</select></label><button class="secondary" type="button" data-action="template-note">New from template</button></div>' +
+    '<div id="note-results">' + noteCards() + '</div>';
 }
 function blockLabel(type) {
   return {text:'Text',heading:'Heading',subheading:'Subheading',todo:'To-do',bullet:'Bulleted list'}[type];
@@ -478,7 +525,7 @@ function integrationsPage() {
 function backupPage() {
   return head('Data backup','Keep a copy of your workspace or restore an earlier one.') +
     '<div class="stack"><section class="panel"><h2>Export workspace</h2>' +
-    '<p class="subtitle">Download assignments, readings, notes, checklists and deleted Canvas IDs as a JSON file.</p>' +
+    '<p class="subtitle">Download assignments, readings, notes, checklists, classes and deleted Canvas IDs as a JSON file.</p>' +
     '<div class="actions">' + button('export-backup','Download JSON backup',null,null,'primary') + '</div></section>' +
     '<section class="panel"><h2>Restore workspace</h2><p class="subtitle">Choose a Study Hub JSON backup. Restoring replaces the current workspace after confirmation.</p>' +
     '<div class="actions"><label class="field">Backup file<input id="backup-file" type="file" accept=".json,application/json"></label></div>' +
@@ -521,6 +568,13 @@ function render() {
   const parts = requested.split('/');
   page = pages.some(function (p) { return p[0] === parts[0]; }) ? parts[0] : 'dashboard';
   activeNoteId = null;
+  activeClass = null;
+  if (page === 'classes' && parts[1]) {
+    try {
+      const requestedClass = decodeURIComponent(parts[1]);
+      activeClass = StudyClasses.names(data).find(function (name) { return StudyClasses.key(name) === StudyClasses.key(requestedClass); }) || null;
+    } catch (error) { activeClass = null; }
+  }
   if (page === 'notes' && parts[1]) {
     try { activeNoteId = decodeURIComponent(parts[1]); } catch (error) { activeNoteId = null; }
     if (!currentNote()) activeNoteId = null;
@@ -531,8 +585,8 @@ function render() {
       (page === p[0] ? ' aria-current="page"' : '') + '>' + icon(pageAppearance(p[0]).icon) + p[1] + '</a>';
   }).join('');
   document.getElementById('crumb').textContent = currentNote() ? currentNote().title || 'Untitled' :
-    pages.find(function (p) { return p[0] === page; })[1];
-  const views = {dashboard:dashboard, assignments:function () { return datePage('assignments'); },
+    activeClass || pages.find(function (p) { return p[0] === page; })[1];
+  const views = {dashboard:dashboard, classes:classesPage, assignments:function () { return datePage('assignments'); },
     reading:function () { return datePage('reading'); }, notes:notesPage, checklists:checklistPage,
     calendar:calendarPage, integrations:integrationsPage, backup:backupPage};
   main.dataset.cover = pageAppearance(page).cover;
@@ -546,14 +600,23 @@ function render() {
 const fieldDefinitions = {
   assignments: [['title','Title','text'],['course','Class','text'],['dueDate','Due date','date'],['status','Status','select']],
   reading: [['title','Title','text'],['course','Class','text'],['pages','Total pages','number'],['read','Pages read','number'],['dueDate','Due date','date']],
-  notes: [['title','Title','text'],['icon','Page icon','icon'],['cover','Grayscale cover','cover']],
+  notes: [['title','Title','text'],['course','Class (optional)','optional'],['icon','Page icon','icon'],['cover','Grayscale cover','cover']],
+  classes: [['title','Class name','text']],
   checklists: [['title','Checklist name','text']]
 };
-function openEditor(type, index, parentId) {
-  const existing = index == null ? {} : data[type][index];
+function openEditor(type, index, parentId, context) {
+  context = context || {};
+  if (type === 'classes' && !classStorageReady()) {
+    requireClassSetup(function () { openEditor(type,index,parentId,context); }); return;
+  }
+  const parent = parentId && data.notes.find(function (n) { return n.id === parentId; });
+  const template = StudyClasses.template(context.template);
+  const defaults = {course:context.course || (parent && parent.course) || ''};
+  if (template) defaults.title = template.label;
+  const existing = index == null ? defaults : data[type][index];
   if (!existing || !fieldDefinitions[type]) return;
-  editing = {type:type,index:index,parentId:parentId || null};
-  const singular = {assignments:'assignment',reading:'reading',notes:'note',checklists:'checklist'}[type];
+  editing = {type:type,index:index,parentId:parentId || null,template:template};
+  const singular = {assignments:'assignment',reading:'reading',notes:'note',checklists:'checklist',classes:'class'}[type];
   document.getElementById('editor-title').textContent = (index == null ? 'New ' : 'Edit ') + singular;
   document.getElementById('editor-error').textContent = '';
   document.getElementById('editor-fields').innerHTML = fieldDefinitions[type].map(function (f) {
@@ -575,10 +638,13 @@ function openEditor(type, index, parentId) {
       control = '<textarea name="' + name + '" placeholder="Write your note…">' + escapeText(value) + '</textarea>';
     } else {
       const limits = kind === 'number' ? ' min="' + (name === 'pages' ? '1' : '0') + '" step="1"' : kind === 'text' ? ' maxlength="120"' : '';
-      control = '<input name="' + name + '" type="' + kind + '" value="' + escapeText(value) + '" required' + limits + '>';
+      control = '<input name="' + name + '" type="' + (kind === 'optional' ? 'text' : kind) + '" value="' + escapeText(value) + '"' +
+        (kind === 'optional' ? '' : ' required') + (name === 'course' ? ' list="class-options" maxlength="120"' : '') + limits + '>';
     }
     return '<label class="field">' + label + control + '</label>';
-  }).join('');
+  }).join('') + '<datalist id="class-options">' + StudyClasses.names(data).map(function (name) {
+    return '<option value="' + escapeText(name) + '"></option>';
+  }).join('') + '</datalist>';
   editor.showModal();
 }
 editorForm.addEventListener('submit', function (event) {
@@ -586,10 +652,18 @@ editorForm.addEventListener('submit', function (event) {
   if (!editing) return;
   const values = Object.fromEntries(new FormData(editorForm).entries());
   Object.keys(values).forEach(function (k) { if (typeof values[k] === 'string') values[k] = values[k].trim(); });
-  if (!values.title || ('course' in values && !values.course)) {
+  if (!values.title || (['assignments','reading'].includes(editing.type) && !values.course)) {
     document.getElementById('editor-error').textContent = 'Enter a title and any required class.';
     return;
   }
+  if (editing.type === 'classes' && StudyClasses.names(data).some(function (name) { return StudyClasses.key(name) === StudyClasses.key(values.title); })) {
+    document.getElementById('editor-error').textContent = 'This class already exists.'; return;
+  }
+  if (editing.type === 'notes' && values.course && !classStorageReady()) {
+    requireClassSetup(function () { editorForm.requestSubmit(); }); return;
+  }
+  if (editing.type === 'notes' && !values.course &&
+      (editing.index == null || !data.notes[editing.index].course)) delete values.course;
   if (editing.type === 'reading') {
     values.pages = Number(values.pages);
     values.read = Number(values.read);
@@ -601,7 +675,7 @@ editorForm.addEventListener('submit', function (event) {
   if (editing.index == null) {
     if (editing.type === 'notes') {
       values.id = makeNoteId(); values.parentId = editing.parentId;
-      values.body = ''; values.markdownVersion = 1;
+      values.body = editing.template ? editing.template.body : ''; values.markdownVersion = 1;
     }
     if (editing.type === 'checklists') values.items = [];
     data[editing.type].push(values);
@@ -614,7 +688,10 @@ editorForm.addEventListener('submit', function (event) {
   }
   const saved = save(editing.type);
   const newNote = editing.type === 'notes' && editing.index == null ? data.notes[data.notes.length-1] : null;
+  const newClass = editing.type === 'classes' && editing.index == null ? values.title : null;
+  if (newClass && !saved) { data.classes.pop(); return; }
   editor.close();
+  if (newClass) location.hash = StudyClasses.route(newClass);
   if (newNote) { focusOnNavigation = 0; location.hash = noteRoute(newNote.id); }
   render();
   if (saved) toast('Saved to your workspace.');
@@ -671,6 +748,11 @@ document.addEventListener('click', function (event) {
     assignmentMonth = AssignmentViews.shiftMonth(assignmentMonth,action === 'assignment-next' ? 1 : -1); render();
   }
   if (action === 'assignment-today') { assignmentMonth = StudyUtils.indianaDate(new Date()).slice(0,7); render(); }
+  if (action === 'class-add' && activeClass) openEditor(type,null,null,{course:activeClass});
+  if (action === 'template-note') {
+    const select = document.getElementById('class-template') || document.getElementById('note-template');
+    openEditor('notes',null,null,{course:activeClass || '',template:select && select.value});
+  }
   if (action === 'add') openEditor(type,null);
   if (action === 'edit' || action === 'note-settings') openEditor(type,index);
   if (action === 'add-child' && currentNote()) openEditor('notes',null,currentNote().id);
@@ -781,6 +863,10 @@ const searchResults = document.getElementById('search-results');
 let searchMatches = [];
 function updateSearch() {
   searchMatches = WorkspaceTools.searchWorkspace(globalSearch.value,pages,data);
+  const query = StudyClasses.key(globalSearch.value);
+  if (query) StudyClasses.names(data).filter(function (name) { return StudyClasses.key(name).includes(query); }).forEach(function (name) {
+    searchMatches.push({title:name,kind:'Class',page:'classes',icon:'classes',className:name});
+  });
   searchResults.innerHTML = searchMatches.length ? searchMatches.map(function (result,i) {
     return '<button type="button" class="search-result" data-search-index="' + i + '">' +
       icon(result.icon) + '<span><strong>' + escapeText(result.title) + '</strong><small>' +
@@ -800,7 +886,7 @@ function selectSearchResult(index) {
   searchDialog.close();
   const samePage = page === result.page;
   if (result.itemIndex != null) pendingFocus = result;
-  const destination = result.page === 'notes' && result.index != null ?
+  const destination = result.className ? StudyClasses.route(result.className) : result.page === 'notes' && result.index != null ?
     noteRoute(data.notes[result.index].id) : '#' + result.page;
   location.hash = destination;
   if (samePage && result.page !== 'notes') finishNavigation();
@@ -1003,6 +1089,41 @@ document.addEventListener('click',function (event) {
   data.notes.push(note);
   if (!save('notes')) { data.notes.pop(); return; }
   location.hash = noteRoute(note.id);
+});
+
+// Class associations are opt-in after a workspace backup.
+const classSetupDialog = document.getElementById('class-setup-dialog');
+const classSetupConfirm = document.getElementById('class-setup-confirm');
+const classSetupRun = document.getElementById('class-setup-run');
+let classSetupAction = null;
+let classBackupRequested = false;
+function classStorageReady() { return localStorage.getItem(keys.classes) !== null; }
+function requireClassSetup(action) {
+  if (classStorageReady()) { action(); return; }
+  classSetupAction = action; classBackupRequested = false;
+  classSetupConfirm.checked = false; classSetupRun.disabled = true;
+  document.getElementById('class-setup-error').textContent = '';
+  classSetupDialog.showModal();
+}
+document.getElementById('class-setup-cancel').addEventListener('click',function () { classSetupDialog.close(); });
+classSetupDialog.addEventListener('close',function () { classSetupAction = null; });
+document.getElementById('class-setup-backup').addEventListener('click',function () {
+  exportBackup(); classBackupRequested = true;
+  classSetupRun.disabled = !classSetupConfirm.checked;
+});
+classSetupConfirm.addEventListener('change',function () {
+  classSetupRun.disabled = !(classBackupRequested && classSetupConfirm.checked);
+});
+classSetupRun.addEventListener('click',function () {
+  if (!classBackupRequested || !classSetupConfirm.checked) return;
+  try {
+    localStorage.setItem(keys.classes,JSON.stringify(data.classes));
+    const action = classSetupAction;
+    classSetupDialog.close();
+    if (action) action();
+  } catch (error) {
+    document.getElementById('class-setup-error').textContent = 'Could not save class settings. Your existing data was not changed.';
+  }
 });
 
 const migrationDialog = document.getElementById('migration-dialog');

@@ -65,6 +65,14 @@ Open **Notes → New page** to write Markdown. The source is saved automatically
 
 Existing block pages require a backup before conversion. Download the JSON backup, confirm that you saved it, then choose **Convert notes**. Choosing **Later** leaves the old pages unchanged. Deleting a page moves its immediate subpages to its parent.
 
+## Class pages and templates
+
+Open **Classes** to see classes found in assignments, readings and notes. Choose a class to see its related work or add an assignment, reading or note with the class already filled in.
+
+Use **New class** to create an empty class page. Before the first class setup or note association, Study Hub asks you to download a JSON backup and confirm that you saved it. Existing assignments and readings are grouped by their class names. To include an older note, open **Page settings** and enter its class.
+
+Choose **Lecture notes**, **Lab** or **Exam review** and select **New from template** on a class page or the Notes page. Each template creates a new editable Markdown note. Subpages inherit their parent note's class when created.
+
 ## Assignment views
 
 Open **Assignments** and choose **Table**, **Board** or **Calendar**. All three views share the class, status and due-date filters. Sort by due date, class, status or title, and choose ascending or descending order. **Clear filters** resets the filters while keeping your sort choice.
@@ -91,7 +99,7 @@ Press **Cmd+K** on Mac or **Ctrl+K** on Windows to search workspace pages, assig
 
 Open **Data backup → Download JSON backup** to save a copy of your workspace. To restore it, choose the JSON file on the same page and confirm. Restore replaces the current workspace, so export a fresh backup first if you want to keep it.
 
-Backups include assignments, readings, notes, checklists and deleted Canvas IDs. Calendar connection settings are excluded.
+Backups include assignments, readings, notes, checklists, classes and deleted Canvas IDs. Calendar connection settings are excluded.
 
 ## Canvas import
 

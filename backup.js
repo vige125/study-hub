@@ -1,10 +1,10 @@
 // A versioned JSON format lets future versions recognize older backups.
 const backupNoteBlocks = typeof module !== 'undefined' && module.exports ? require('./note-blocks') : NoteBlocks;
 const StudyBackup = (function () {
-  const types = ['assignments','reading','notes','checklists','deletedCanvas'];
+  const types = ['assignments','reading','notes','checklists','deletedCanvas','classes'];
   function create(data, now) {
     const workspace = {};
-    types.forEach(function (type) { workspace[type] = data[type]; });
+    types.forEach(function (type) { workspace[type] = data[type] || []; });
     return {app:'Study Hub', version:1, exportedAt:now.toISOString(), data:workspace};
   }
   function isText(value) { return typeof value === 'string'; }
@@ -13,7 +13,8 @@ const StudyBackup = (function () {
     if (!backup || backup.app !== 'Study Hub' || backup.version !== 1 || !backup.data) {
       throw new Error('This is not a supported Study Hub backup.');
     }
-    const d = backup.data;
+    const d = Object.assign({},backup.data);
+    if (d.classes === undefined) d.classes = [];
     types.forEach(function (type) {
       if (!Array.isArray(d[type])) throw new Error('Missing or invalid section: ' + type + '.');
     });
@@ -26,12 +27,13 @@ const StudyBackup = (function () {
     }) && d.notes.every(function (n) {
       return n && isText(n.title) && isText(n.body) &&
         (n.id == null || isText(n.id)) && (n.parentId == null || isText(n.parentId)) &&
+        (n.course == null || isText(n.course)) &&
         (n.blocks == null || backupNoteBlocks.validBlocks(n.blocks));
     }) && d.checklists.every(function (l) {
       return l && isText(l.title) && Array.isArray(l.items) && l.items.every(function (i) {
         return i && isText(i.text) && typeof i.done === 'boolean';
       });
-    }) && d.deletedCanvas.every(isText);
+    }) && d.deletedCanvas.every(isText) && d.classes.every(function (c) { return c && isText(c.title) && c.title.trim().length > 0; });
     if (!valid) throw new Error('The backup contains an invalid item. Your workspace was not changed.');
     return d;
   }

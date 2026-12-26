@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="study-utils.js" defer></script>
   <script src="assignment-views.js" defer></script>
+  <script src="study-classes.js" defer></script>
   <script src="note-blocks.js" defer></script>
   <script src="markdown-core.js" defer></script>
   <script src="wiki-links.js" defer></script>
@@ -92,6 +93,14 @@
     </div>
   </dialog>
   <input id="markdown-file" type="file" accept=".md,text/markdown" hidden>
+  <dialog id="class-setup-dialog" aria-labelledby="class-setup-title">
+    <h2 id="class-setup-title">Back up before setting up classes</h2>
+    <p class="subtitle">Class pages add class information to your workspace. Download a JSON backup before saving class settings or note associations.</p>
+    <div class="dialog-actions"><button type="button" class="secondary" id="class-setup-cancel">Cancel</button><button type="button" class="primary" id="class-setup-backup">Download backup</button></div>
+    <label class="field migration-confirm"><span><input type="checkbox" id="class-setup-confirm"> I saved the backup file</span></label>
+    <button type="button" class="primary" id="class-setup-run" disabled>Set up classes</button>
+    <p class="error" id="class-setup-error" role="alert"></p>
+  </dialog>
   <dialog id="migration-dialog" aria-labelledby="migration-title">
     <h2 id="migration-title">Back up your notes first</h2>
     <p class="subtitle">Study Hub can convert your existing blocks to Markdown. Download a workspace backup before continuing.</p>

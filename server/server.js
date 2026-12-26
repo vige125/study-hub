@@ -10,6 +10,7 @@ const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/study-classes.js': ['study-classes.js', 'text/javascript; charset=utf-8'],
   '/assignment-views.js': ['assignment-views.js', 'text/javascript; charset=utf-8'],
   '/study-utils.js': ['study-utils.js', 'text/javascript; charset=utf-8'],
   '/backup.js': ['backup.js', 'text/javascript; charset=utf-8'],

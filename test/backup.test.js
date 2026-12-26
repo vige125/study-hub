@@ -7,7 +7,7 @@ const workspace = {
   reading:[{title:'Chapter',course:'CS',pages:20,read:10,dueDate:'2027-01-20'}],
   notes:[{title:'Ideas',body:'Review arrays'}],
   checklists:[{title:'Study',items:[{text:'Practice',done:true}]}],
-  deletedCanvas:['removed-id']
+  deletedCanvas:['removed-id'], classes:[{title:'CS'}]
 };
 const keys = Object.fromEntries(backup.types.map(function (type) { return [type,'test-' + type]; }));
 function memoryStorage() {

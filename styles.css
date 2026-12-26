@@ -333,3 +333,10 @@ button, .nav-link { transition: background-color .14s ease, border-color .14s ea
   .assignment-calendar-list .calendar-event { font-size: 14px; padding: 7px; white-space: normal; }
   .assignment-table { min-width: 580px; }
 }
+
+/* Class pages and study templates */
+.class-sections { display: grid; gap: 16px; }
+.class-card:hover { border-color: var(--muted); background: var(--side); }
+.template-toolbar { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 0 0 18px; }
+.template-toolbar .field { color: var(--muted); font-size: 13px; }
+.template-toolbar select { color: var(--ink); }
