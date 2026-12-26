@@ -6,6 +6,7 @@ const icons = {
   checklists: '<rect x="3" y="4" width="6" height="6" rx="1"/><path d="m4 7 2 2 3-4M12 7h9"/><rect x="3" y="14" width="6" height="6" rx="1"/><path d="M12 17h9"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
   integrations: '<path d="m9 3 2 2m3 3 3-3m-9 7 4 4m-6-6-2 2a5 5 0 0 0 7 7l2-2m-4-8 5-5 5 5-5 5"/>',
+  backup: '<path d="M4 7h16v14H4zM3 3h18v4H3zM9 11h6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>'
 };
@@ -43,7 +44,7 @@ function toast(message) {
 }
 const pages = [
   ['dashboard','Dashboard'], ['assignments','Assignments'], ['reading','Reading list'],
-  ['notes','Notes'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations']
+  ['notes','Notes'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations'], ['backup','Data backup']
 ];
 const main = document.getElementById('main');
 const editor = document.getElementById('editor');
@@ -191,6 +192,43 @@ function integrationsPage() {
     '<section class="panel"><h2>Google Calendar</h2><p class="subtitle">Open Google Calendar from any assignment or reading to review and save its date. Direct OAuth syncing is not connected.</p>' +
     '<div class="actions"><a class="text-button" href="#assignments">Go to assignments ' + icon('arrow') + '</a></div></section></div>';
 }
+function backupPage() {
+  return head('Data backup','Keep a copy of your workspace or restore an earlier one.') +
+    '<div class="stack"><section class="panel"><h2>Export workspace</h2>' +
+    '<p class="subtitle">Download assignments, readings, notes, checklists and deleted Canvas IDs as a JSON file.</p>' +
+    '<div class="actions">' + button('export-backup','Download JSON backup',null,null,'primary') + '</div></section>' +
+    '<section class="panel"><h2>Restore workspace</h2><p class="subtitle">Choose a Study Hub JSON backup. Restoring replaces the current workspace after confirmation.</p>' +
+    '<div class="actions"><label class="field">Backup file<input id="backup-file" type="file" accept=".json,application/json"></label></div>' +
+    '<p class="meta">Calendar connection settings are not included.</p></section></div>';
+}
+function exportBackup() {
+  const backup = StudyBackup.create(data,new Date());
+  const blob = new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'study-hub-backup-' + StudyUtils.indianaDate(new Date()) + '.json';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); },1000);
+}
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error('Backup files must be under 10 MB.');
+    const restored = StudyBackup.validate(JSON.parse(await file.text()));
+    const message = 'Restore ' + StudyBackup.summary(restored) +
+      '? This replaces your current workspace. Export a backup first if you want to keep it.';
+    if (!window.confirm(message)) return;
+    StudyBackup.restore(localStorage,keys,restored);
+    StudyBackup.types.forEach(function (type) { data[type] = restored[type]; });
+    render();
+    toast('Workspace restored.');
+  } catch (error) {
+    toast(error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message);
+  }
+}
 function render() {
   const requested = location.hash.slice(1) || 'dashboard';
   page = pages.some(function (p) { return p[0] === requested; }) ? requested : 'dashboard';
@@ -201,7 +239,7 @@ function render() {
   document.getElementById('crumb').textContent = pages.find(function (p) { return p[0] === page; })[1];
   const views = {dashboard:dashboard, assignments:function () { return datePage('assignments'); },
     reading:function () { return datePage('reading'); }, notes:notesPage, checklists:checklistPage,
-    calendar:calendarPage, integrations:integrationsPage};
+    calendar:calendarPage, integrations:integrationsPage, backup:backupPage};
   main.innerHTML = views[page]();
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('menu-button').setAttribute('aria-expanded','false');
@@ -331,6 +369,7 @@ document.addEventListener('click', function (event) {
   }
   if (action === 'today') { month = new Date(); month.setDate(1); render(); }
   if (action === 'import-canvas') importCanvas(target);
+  if (action === 'export-backup') exportBackup();
 });
 document.addEventListener('input', function (event) {
   if (event.target.id === 'note-search') {
@@ -339,6 +378,12 @@ document.addEventListener('input', function (event) {
   }
 });
 document.addEventListener('change', function (event) {
+  if (event.target.id === 'backup-file') {
+    const file = event.target.files[0];
+    event.target.value = '';
+    importBackup(file);
+    return;
+  }
   if (event.target.matches('[data-list][data-item]')) {
     const list = data.checklists[Number(event.target.dataset.list)];
     list.items[Number(event.target.dataset.item)].done = event.target.checked;

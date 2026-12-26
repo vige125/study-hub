@@ -36,6 +36,12 @@ If an older development server is already using port 8000, stop it in its Termin
 
 Data is saved in the browser's localStorage. Existing assignment and reading storage keys are preserved. Use the same browser and address to see your saved data. Clearing browser storage removes it.
 
+## JSON backups
+
+Open **Data backup → Download JSON backup** to save a copy of your workspace. To restore it, choose the JSON file on the same page and confirm. Restore replaces the current workspace, so export a fresh backup first if you want to keep it.
+
+Backups include assignments, readings, notes, checklists and deleted Canvas IDs. Calendar connection settings are excluded.
+
 ## Canvas import
 
 1. Copy `.env.example` to `.env` in the project folder.
