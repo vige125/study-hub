@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Hub</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Study Hub</h1>
+    <p>Your space to organize schoolwork.</p>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Add an assignment</h2>
+      <form id="assignment-form">
+        <label for="title">Title</label>
+        <input id="title" required maxlength="120" placeholder="Chapter 2 problems">
+        <label for="course">Class</label>
+        <input id="course" required maxlength="80" placeholder="Intro to CS">
+        <label for="due-date">Due date</label>
+        <input id="due-date" type="date" required>
+        <label for="status">Status</label>
+        <select id="status">
+          <option>Not started</option>
+          <option>In progress</option>
+          <option>Done</option>
+        </select>
+        <button type="submit">Add assignment</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Assignments</h2>
+      <p>Sorted by due date, earliest first.</p>
+      <p id="empty-message">No assignments yet.</p>
+      <ul id="assignment-list"></ul>
+      <p id="notice" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>
