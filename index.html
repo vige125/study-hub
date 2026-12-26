@@ -63,6 +63,22 @@
       <div class="dialog-actions"><button class="secondary" type="button" id="cancel-style">Cancel</button><button class="primary" type="submit">Save appearance</button></div>
     </form>
   </dialog>
+  <dialog id="ai-dialog" aria-labelledby="ai-title">
+    <div class="dialog-head"><h2 id="ai-title">Local study AI</h2><button class="icon-button" id="close-ai" type="button" aria-label="Close AI assistant">×</button></div>
+    <p id="ai-status" class="meta" role="status"></p>
+    <div id="ai-setup" class="ai-setup" hidden>
+      <p>Install and open <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama for Mac</a>, then run this in Terminal.</p>
+      <code>ollama pull qwen3:4b-instruct</code>
+      <button type="button" class="secondary" id="retry-ai">Check again</button>
+    </div>
+    <div class="dialog-actions"><button class="primary" id="generate-ai" type="button">Generate preview</button></div>
+    <div id="ai-preview" hidden>
+      <p class="meta">Review and edit the suggestion before applying it.</p>
+      <div id="quiz-practice"></div>
+      <label class="field">Editable suggestion<textarea id="ai-output"></textarea></label>
+      <div class="dialog-actions"><button class="secondary" id="discard-ai" type="button">Discard</button><button class="primary" id="approve-ai" type="button">Approve and apply</button></div>
+    </div>
+  </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

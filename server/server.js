@@ -2,6 +2,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseCanvasFeed } = require('./ical');
+const { createLocalAI } = require('./local-ai');
+const localAI = createLocalAI();
 
 const root = path.resolve(__dirname, '..');
 const files = {
@@ -21,6 +23,27 @@ function json(res, status, body) {
 }
 const server = http.createServer(async function (req, res) {
   const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname === '/api/ai/status' && req.method === 'GET') {
+    json(res,200,await localAI.status());
+    return;
+  }
+  if (pathname === '/api/ai/generate' && req.method === 'POST') {
+    try {
+      let body = '';
+      for await (const chunk of req) {
+        body += chunk.toString();
+        if (body.length > 20000) throw new Error('The source is too long.');
+      }
+      const input = JSON.parse(body);
+      json(res,200,await localAI.generate(input.kind,input.source));
+    } catch (error) {
+      const message = error.name === 'TimeoutError' ? 'Ollama took too long. Try a shorter source.' :
+        error instanceof SyntaxError ? 'Invalid request.' :
+        error.message === 'fetch failed' ? 'Ollama is unavailable.' : error.message;
+      json(res,400,{error:message || 'Local AI is unavailable.'});
+    }
+    return;
+  }
   if (pathname === '/api/status' && req.method === 'GET') {
     json(res, 200, {app:'study-hub'});
     return;

@@ -342,3 +342,17 @@ button, .nav-link, .entry, .note-card { transition: background-color .16s ease, 
   .block-actions .icon-button { min-width: 27px; min-height: 32px; }
   .document-content { padding: 15px; }
 }
+
+#ai-dialog { width: min(540px, calc(100% - 28px)); max-height: 88vh; overflow-y: auto; }
+#ai-dialog [hidden] { display: none; }
+.ai-setup { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 9px; }
+.ai-setup p { color: var(--muted); line-height: 1.5; font-size: 14px; }
+.ai-setup a { color: var(--green); text-decoration: underline; }
+.ai-setup code { display: block; margin: 10px 0; padding: 9px; border-radius: 6px; background: var(--soft); overflow-wrap: anywhere; }
+#ai-preview { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+#ai-preview .field { margin-top: 12px; }
+.quiz-question { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.quiz-question input { width: 100%; margin: 8px 0; }
+.quiz-question details { color: var(--muted); font-size: 14px; }
+.quiz-question summary { cursor: pointer; color: var(--green); }
+button:disabled { opacity: .55; cursor: not-allowed; }

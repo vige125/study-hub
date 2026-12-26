@@ -138,7 +138,9 @@ function dateEntry(record, compact) {
         '<p class="meta">' + Number(e.read) + ' of ' + Number(e.pages) + ' pages read</p>';
     }
     html += '<div class="actions">' + button('edit','Edit',index,type) +
-      button('google','Google Calendar',index,type) + button('delete','Delete',index,type,'text-button danger') + '</div>';
+      button('google','Google Calendar',index,type) +
+      (type === 'assignments' ? button('ai-steps','Break into steps',index,type) : '') +
+      button('delete','Delete',index,type,'text-button danger') + '</div>';
   }
   return html + '</div>';
 }
@@ -225,7 +227,9 @@ function noteDocument(note) {
     '<input data-note-title class="note-title-input" aria-label="Page title" placeholder="Untitled" value="' + escapeText(note.title) + '"></div>' +
     '<div class="document-tools"><span id="note-save-status" role="status">Saved</span><div class="actions">' +
     button('note-settings','Page settings',data.notes.indexOf(note),'notes') +
-    button('add-child','New subpage',null,null,'secondary') + button('delete','Delete page',data.notes.indexOf(note),'notes','text-button danger') + '</div></div>' +
+    button('add-child','New subpage',null,null,'secondary') +
+    button('ai-summary','Summarize',data.notes.indexOf(note),'notes') +
+    button('ai-quiz','Quiz me',data.notes.indexOf(note),'notes') + button('delete','Delete page',data.notes.indexOf(note),'notes','text-button danger') + '</div></div>' +
     '<div class="block-list">' + note.blocks.map(function (block,i) {
       return '<div class="block-row" data-block-row="' + i + '">' +
         '<div class="block-content block-' + block.type + '">' +
@@ -560,6 +564,9 @@ document.addEventListener('click', function (event) {
   if (action === 'today') { month = new Date(); month.setDate(1); render(); }
   if (action === 'import-canvas') importCanvas(target);
   if (action === 'export-backup') exportBackup();
+  if (action === 'ai-summary' || action === 'ai-quiz' || action === 'ai-steps') {
+    openAI(action.slice(3),type,index);
+  }
 });
 document.addEventListener('input', function (event) {
   if (event.target.id === 'note-search') {
@@ -780,6 +787,121 @@ document.addEventListener('keydown',function (event) {
 window.addEventListener('beforeunload',flushNoteSave);
 document.addEventListener('visibilitychange',function () {
   if (document.hidden) flushNoteSave();
+});
+// AI suggestions stay in the dialog until the student approves them.
+const aiDialog = document.getElementById('ai-dialog');
+const aiStatus = document.getElementById('ai-status');
+const aiSetup = document.getElementById('ai-setup');
+const aiGenerate = document.getElementById('generate-ai');
+const aiPreview = document.getElementById('ai-preview');
+const aiOutput = document.getElementById('ai-output');
+let aiSession = null;
+let aiRequest = null;
+async function checkAI(session) {
+  aiStatus.textContent = 'Checking Ollama…';
+  aiGenerate.disabled = true;
+  aiSetup.hidden = true;
+  try {
+    const response = await fetch('/api/ai/status');
+    const status = await response.json();
+    if (aiSession !== session) return;
+    if (status.state === 'ready') {
+      aiStatus.textContent = 'Ready · ' + status.model + ' on this device';
+      aiGenerate.disabled = false;
+    } else {
+      aiStatus.textContent = status.state === 'missing-model' ? 'Ollama is running. Install the study model to continue.' :
+        'Ollama is offline. Study Hub works normally without it.';
+      aiSetup.hidden = false;
+    }
+  } catch (error) {
+    if (aiSession !== session) return;
+    aiStatus.textContent = 'Local server unavailable. Start Study Hub to use AI.';
+    aiSetup.hidden = false;
+  }
+}
+function openAI(kind,type,index) {
+  const entry = data[type] && data[type][index];
+  if (!entry) return;
+  const source = type === 'notes' ? (entry.title + '\n' + entry.body) :
+    [entry.title,entry.course,'Due: ' + entry.dueDate].join('\n');
+  if (source.length > 12000) { toast('This source is too long for local AI. Use a shorter note.'); return; }
+  if (type === 'notes' && !entry.body.trim()) { toast('Add some note text first.'); return; }
+  aiSession = {kind:kind,type:type,entry:entry,source:source};
+  document.getElementById('ai-title').textContent = {summary:'Summarize note',quiz:'Practice quiz',steps:'Break assignment into steps'}[kind];
+  aiPreview.hidden = true; aiOutput.value = '';
+  document.getElementById('quiz-practice').textContent = '';
+  aiDialog.showModal(); checkAI(aiSession);
+}
+function closeAI() { aiDialog.close(); }
+document.getElementById('close-ai').addEventListener('click',closeAI);
+document.getElementById('discard-ai').addEventListener('click',closeAI);
+aiDialog.addEventListener('close',function () {
+  aiSession = null;
+  if (aiRequest) aiRequest.abort();
+  aiRequest = null;
+});
+document.getElementById('retry-ai').addEventListener('click',function () {
+  if (aiSession) checkAI(aiSession);
+});
+function showQuiz(questions) {
+  const area = document.getElementById('quiz-practice');
+  area.textContent = '';
+  if (!questions) return;
+  questions.forEach(function (q,i) {
+    const section = document.createElement('section');
+    section.className = 'quiz-question';
+    const title = document.createElement('p');
+    title.textContent = (i+1) + '. ' + q.question;
+    const answer = document.createElement('input');
+    answer.placeholder = 'Your answer';
+    answer.setAttribute('aria-label','Your answer to question ' + (i+1));
+    const details = document.createElement('details');
+    const label = document.createElement('summary');
+    label.textContent = 'Reveal suggested answer';
+    const text = document.createElement('p');
+    text.textContent = q.answer;
+    details.append(label,text); section.append(title,answer,details); area.appendChild(section);
+  });
+}
+aiGenerate.addEventListener('click',async function () {
+  const session = aiSession;
+  if (!session) return;
+  aiGenerate.disabled = true; aiPreview.hidden = true;
+  aiStatus.textContent = 'Generating a local suggestion…';
+  aiRequest = new AbortController();
+  try {
+    const response = await fetch('/api/ai/generate',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({kind:session.kind,source:session.source}),signal:aiRequest.signal
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Generation failed.');
+    if (aiSession !== session) return;
+    aiOutput.value = result.text;
+    showQuiz(session.kind === 'quiz' ? result.questions : null);
+    aiPreview.hidden = false;
+    aiStatus.textContent = 'Preview ready. Nothing has been changed yet.';
+  } catch (error) {
+    if (aiSession === session) aiStatus.textContent = error.message || 'Local AI is unavailable.';
+  } finally {
+    if (aiSession === session) aiGenerate.disabled = false;
+  }
+});
+document.getElementById('approve-ai').addEventListener('click',function () {
+  const session = aiSession, text = aiOutput.value.trim();
+  if (!session || !text) { aiStatus.textContent = 'Enter a suggestion before applying it.'; return; }
+  if (session.kind === 'steps') {
+    const items = text.split('\n').map(function (s) { return s.replace(/^\s*(?:[-*]|\d+[.)])\s*/, '').trim(); }).filter(Boolean);
+    if (!items.length) return;
+    data.checklists.push({title:'Steps: ' + session.entry.title,items:items.map(function (s) { return {text:s,done:false}; })});
+    if (!save('checklists')) { data.checklists.pop(); return; }
+  } else {
+    const note = session.entry;
+    note.blocks.push({type:'heading',text:session.kind === 'summary' ? 'AI summary' : 'Practice quiz'});
+    NoteBlocks.fromBody(text).forEach(function (block) { note.blocks.push(block); });
+    syncNote(note); flushNoteSave();
+  }
+  closeAI(); render(); toast(session.kind === 'steps' ? 'Checklist created.' : 'Suggestion added to note.');
 });
 const shortcut = document.getElementById('search-shortcut');
 shortcut.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';

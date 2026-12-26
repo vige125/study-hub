@@ -36,6 +36,18 @@ If an older development server is already using port 8000, stop it in its Termin
 
 Data is saved in the browser's localStorage. Existing assignment and reading storage keys are preserved. Use the same browser and address to see your saved data. Clearing browser storage removes it.
 
+## Local study AI
+
+Study Hub optionally uses Ollama on this computer with [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct). The model download is about 2.5 GB. No paid API is required.
+
+1. Install and open [Ollama for Mac](https://ollama.com/download).
+2. In Terminal, run `ollama pull qwen3:4b-instruct`.
+3. Start Study Hub with `npm start`.
+
+In a note, choose **Summarize** or **Quiz me**. In Assignments, choose **Break into steps**. Generate a preview, review or edit it, then choose **Approve and apply**. Summaries and quizzes are appended to the note. Approved steps create a checklist. Discarding a preview leaves the workspace unchanged.
+
+If Ollama is off, the rest of Study Hub remains available. AI requests use the local Ollama server and the fixed model above. Review suggestions for accuracy before approving them. Sources are limited to 12,000 characters per request.
+
 ## Note pages
 
 Open **Notes** and choose **New page**. Pages autosave as you type. Use **New subpage** to organize a page inside another page.
