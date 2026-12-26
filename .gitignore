@@ -6,3 +6,6 @@ node_modules/
 dist/
 .local/
 *backup*.json
+
+# Generated Markdown renderer
+vendor/

@@ -83,7 +83,7 @@ let search = '';
 let activeNoteId = null;
 let noteSaveTimer;
 let noteDirty = false;
-let slash = null;
+
 let focusOnNavigation = null;
 let month = new Date();
 month.setDate(1);
@@ -181,7 +181,8 @@ function makeNoteId() {
     'note-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 }
 function initializeNotes() {
-  if (NoteBlocks.migrate(data.notes,makeNoteId)) save('notes');
+  // Legacy notes stay untouched until the student saves a backup and approves conversion.
+  return StudyMarkdown.needsMigration(data.notes);
 }
 function noteRoute(id) { return '#notes/' + encodeURIComponent(id); }
 function currentNote() { return data.notes.find(function (n) { return n.id === activeNoteId; }); }
@@ -209,12 +210,19 @@ function notesPage() {
   if (note) return noteDocument(note);
   return head('Notes','Capture ideas in pages and organize them into subpages.',addButton('notes','New page')) +
     '<div class="toolbar"><input class="search" id="note-search" type="search" placeholder="Search notes…" aria-label="Search notes" value="' +
-    escapeText(search) + '"></div><div id="note-results">' + noteCards() + '</div>';
+    escapeText(search) + '"><div class="actions">' +
+    '<button class="secondary" type="button" data-action="import-md">Import .md</button>' +
+    (initializeNotes() ? '<button class="secondary" type="button" data-action="migrate-notes">Back up and convert</button>' : '') +
+    '</div></div><div id="note-results">' + noteCards() + '</div>';
 }
 function blockLabel(type) {
   return {text:'Text',heading:'Heading',subheading:'Subheading',todo:'To-do',bullet:'Bulleted list'}[type];
 }
 function noteDocument(note) {
+  if (note.markdownVersion !== 1) {
+    return '<section class="panel"><h2>Convert this page to Markdown</h2><p class="subtitle">Save a backup before converting your existing notes.</p>' +
+      '<div class="actions"><button class="primary" type="button" data-action="migrate-notes">Back up and convert</button></div></section>';
+  }
   const style = noteStyle(note);
   const parents = NoteBlocks.ancestors(data.notes,note.id);
   const children = data.notes.filter(function (n) { return n.parentId === note.id; });
@@ -231,24 +239,15 @@ function noteDocument(note) {
     button('add-child','New subpage',null,null,'secondary') +
     button('ai-summary','Summarize',data.notes.indexOf(note),'notes') +
     button('ai-quiz','Quiz me',data.notes.indexOf(note),'notes') + button('delete','Delete page',data.notes.indexOf(note),'notes','text-button danger') + '</div></div>' +
-    '<div class="block-list">' + note.blocks.map(function (block,i) {
-      return '<div class="block-row" data-block-row="' + i + '">' +
-        '<div class="block-content block-' + block.type + '">' +
-        (block.type === 'todo' ? '<input type="checkbox" data-block-check="' + i + '" aria-label="To-do complete"' + (block.done ? ' checked' : '') + '>' :
-          block.type === 'bullet' ? '<span class="bullet-mark" aria-hidden="true">•</span>' : '') +
-        '<textarea rows="1" data-block="' + i + '" aria-label="' + blockLabel(block.type) + ' block" placeholder="' +
-        (block.type === 'text' ? 'Type / for blocks' : blockLabel(block.type)) + '">' + String.fromCharCode(10) + escapeText(block.text) + '</textarea></div>' +
-        '<div class="block-actions"><button type="button" class="icon-button" data-block-add="' + i + '" aria-label="Add block after">+</button>' +
-        '<button type="button" class="icon-button" data-block-remove="' + i + '" aria-label="Remove block">×</button></div></div>';
-    }).join('') + '</div><button class="text-button" type="button" data-block-append>+ Add block</button>' +
+    '<div class="markdown-toolbar"><button type="button" class="secondary" data-action="markdown-menu">/ Add Markdown</button>' +
+    '<button type="button" class="secondary" data-action="export-md">Export .md</button></div>' +
+    '<div id="markdown-menu" class="markdown-menu" hidden></div>' +
+    '<div id="markdown-tags" class="markdown-tags"></div><div class="markdown-workspace"><label class="field">Markdown source' +
+    '<textarea id="markdown-source" spellcheck="true" placeholder="Write your notes in Markdown…">\n' + escapeText(note.body) + '</textarea></label>' +
+    '<section class="markdown-preview"><h3>Preview</h3><div id="markdown-rendered" class="markdown-content"></div></section></div>' +
     (children.length ? '<section class="subpages"><h2>Subpages</h2>' + children.map(function (child) {
       return '<a class="subpage-link" href="' + noteRoute(child.id) + '">' + icon(noteStyle(child).icon) + escapeText(child.title || 'Untitled') + '</a>';
     }).join('') + '</section>' : '') + '</div></article>';
-}
-function resizeBlocks() {
-  main.querySelectorAll('textarea[data-block]').forEach(function (el) {
-    el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
-  });
 }
 function markNoteDirty() {
   noteDirty = true;
@@ -265,55 +264,50 @@ function flushNoteSave() {
   const status = document.getElementById('note-save-status');
   if (status) status.textContent = saved ? 'Saved' : 'Could not save';
 }
-function syncNote(note) { note.body = NoteBlocks.toBody(note.blocks); markNoteDirty(); }
-function focusBlock(index) {
-  const el = main.querySelector('textarea[data-block="' + index + '"]');
-  if (el) { el.focus(); el.setSelectionRange(el.value.length,el.value.length); }
+function focusBlock() {
+  const source = document.getElementById('markdown-source');
+  if (source) source.focus();
 }
-function insertBlock(after, showMenu) {
-  const note = currentNote();
-  if (!note) return;
-  const index = after + 1;
-  note.blocks.splice(index,0,{type:'text',text:''});
-  syncNote(note); flushNoteSave(); render(); focusBlock(index);
-  if (showMenu) showSlash(main.querySelector('textarea[data-block="' + index + '"]'),true);
-}
-function closeSlash() {
-  if (slash) {
-    const el = main.querySelector('textarea[data-block="' + slash.index + '"]');
-    if (el) { el.removeAttribute('aria-controls'); el.removeAttribute('aria-expanded'); }
+function updateMarkdownPreview() {
+  const note = currentNote(), preview = document.getElementById('markdown-rendered');
+  if (note && preview && window.StudyMarkdownRender) {
+    preview.innerHTML = StudyMarkdownRender.render(note.body);
+    preview.querySelectorAll('.task-list-item-checkbox').forEach(function (checkbox,i) {
+      if (checkbox.dataset.sourceLine === undefined) { checkbox.disabled = true; return; }
+      checkbox.dataset.mdTask = checkbox.dataset.sourceLine;
+      checkbox.setAttribute('aria-label','Toggle to-do ' + (i+1));
+    });
+    const tags = document.getElementById('markdown-tags');
+    if (tags) tags.innerHTML = StudyMarkdown.tags(note.body).map(function (tag) {
+      return '<span class="tag">' + escapeText(tag) + '</span>';
+    }).join('');
   }
-  const menu = document.getElementById('slash-menu');
-  if (menu) menu.remove();
-  slash = null;
 }
-function showSlash(el, force) {
-  if (!el) return;
-  const match = el.value.match(/^\/([a-z ]*)$/i);
-  if (!force && !match) { closeSlash(); return; }
-  closeSlash();
-  const query = match ? match[1].toLowerCase() : '';
-  const choices = NoteBlocks.types.filter(function (type) { return blockLabel(type).toLowerCase().includes(query); });
-  if (!choices.length) return;
-  const menu = document.createElement('div');
-  menu.id = 'slash-menu'; menu.className = 'slash-menu';
-  menu.setAttribute('aria-label','Block types');
-  menu.innerHTML = choices.map(function (type,i) {
-    return '<button type="button" data-block-command="' + type + '" class="' + (i === 0 ? 'selected' : '') + '">' + blockLabel(type) + '</button>';
-  }).join('');
-  el.parentElement.appendChild(menu);
-  el.setAttribute('aria-controls','slash-menu'); el.setAttribute('aria-expanded','true');
-  slash = {index:Number(el.dataset.block),choices:choices,selected:0};
+function showMarkdownMenu() {
+  const menu = document.getElementById('markdown-menu');
+  if (!menu) return;
+  menu.hidden = !menu.hidden;
+  if (!menu.hidden) {
+    menu.innerHTML = StudyMarkdown.snippets.map(function (snippet,i) {
+      return '<button type="button" class="secondary" data-md-snippet="' + i + '">' + snippet.label + '</button>';
+    }).join('');
+    menu.querySelector('button').focus();
+  }
 }
-function chooseBlock(type) {
-  const note = currentNote();
-  if (!slash || !note || !NoteBlocks.types.includes(type)) return;
-  const index = slash.index, block = note.blocks[index];
-  block.type = type;
-  if (/^\/[a-z ]*$/i.test(block.text)) block.text = '';
-  if (type === 'todo') block.done = Boolean(block.done);
-  else delete block.done;
-  closeSlash(); syncNote(note); flushNoteSave(); render(); focusBlock(index);
+function insertMarkdownSnippet(index) {
+  const source = document.getElementById('markdown-source'), note = currentNote();
+  const snippet = StudyMarkdown.snippets[index];
+  if (!source || !note || !snippet) return;
+  let start = source.selectionStart, end = source.selectionEnd;
+  // A slash typed at the start of a line is replaced by the selected snippet.
+  const before = source.value.slice(0,start);
+  const match = before.match(/(?:^|\n)(\/[a-z ]*)$/i);
+  if (match) start -= match[1].length;
+  source.setRangeText(snippet.text,start,end,'end');
+  note.body = source.value;
+  markNoteDirty(); updateMarkdownPreview();
+  document.getElementById('markdown-menu').hidden = true;
+  source.focus();
 }
 function checklistPage() {
   return head('Checklists','Break work into smaller steps.',addButton('checklists','New checklist')) +
@@ -365,6 +359,7 @@ function backupPage() {
     '<p class="meta">Calendar connection settings are not included.</p></section></div>';
 }
 function exportBackup() {
+  flushNoteSave();
   const backup = StudyBackup.create(data,new Date());
   const blob = new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -388,6 +383,7 @@ async function importBackup(file) {
     StudyBackup.types.forEach(function (type) { data[type] = restored[type]; });
     initializeNotes();
     render();
+    if (initializeNotes()) openMigration();
     toast('Workspace restored.');
   } catch (error) {
     toast(error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message);
@@ -395,7 +391,6 @@ async function importBackup(file) {
 }
 function render() {
   flushNoteSave();
-  closeSlash();
   const requested = location.hash.slice(1) || 'dashboard';
   const parts = requested.split('/');
   page = pages.some(function (p) { return p[0] === parts[0]; }) ? parts[0] : 'dashboard';
@@ -415,7 +410,8 @@ function render() {
     calendar:calendarPage, integrations:integrationsPage, backup:backupPage};
   main.dataset.cover = pageAppearance(page).cover;
   main.innerHTML = views[page]();
-  resizeBlocks();
+  updateMarkdownPreview();
+
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('menu-button').setAttribute('aria-expanded','false');
 }
@@ -478,7 +474,7 @@ editorForm.addEventListener('submit', function (event) {
   if (editing.index == null) {
     if (editing.type === 'notes') {
       values.id = makeNoteId(); values.parentId = editing.parentId;
-      values.body = ''; values.blocks = [{type:'text',text:''}];
+      values.body = ''; values.markdownVersion = 1;
     }
     if (editing.type === 'checklists') values.items = [];
     data[editing.type].push(values);
@@ -565,6 +561,10 @@ document.addEventListener('click', function (event) {
   if (action === 'today') { month = new Date(); month.setDate(1); render(); }
   if (action === 'import-canvas') importCanvas(target);
   if (action === 'export-backup') exportBackup();
+  if (action === 'migrate-notes') openMigration();
+  if (action === 'import-md') document.getElementById('markdown-file').click();
+  if (action === 'export-md') exportMarkdown();
+  if (action === 'markdown-menu') showMarkdownMenu();
   if (action === 'ai-summary' || action === 'ai-quiz' || action === 'ai-steps') {
     openAI(action.slice(3),type,index);
   }
@@ -576,6 +576,9 @@ document.addEventListener('input', function (event) {
   }
 });
 document.addEventListener('change', function (event) {
+  if (event.target.id === 'markdown-file') {
+    const file = event.target.files[0]; event.target.value = ''; importMarkdown(file); return;
+  }
   if (event.target.id === 'backup-file') {
     const file = event.target.files[0];
     event.target.value = '';
@@ -709,86 +712,105 @@ document.getElementById('style-form').addEventListener('submit',function (event)
   appearanceSettings.pages[page] = {icon:iconSelect.value,cover:coverSelect.value};
   saveAppearance(); styleDialog.close(); render(); toast('Page appearance saved.');
 });
-// Block editing uses plain text areas so keyboard editing works on phones and desktops.
 document.addEventListener('input',function (event) {
   const el = event.target, note = currentNote();
   if (!note) return;
   if (el.matches('[data-note-title]')) {
-    note.title = el.value;
-    document.getElementById('crumb').textContent = note.title || 'Untitled';
-    markNoteDirty();
-  } else if (el.matches('textarea[data-block]')) {
-    note.blocks[Number(el.dataset.block)].text = el.value;
-    el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px';
-    syncNote(note); showSlash(el,false);
+    note.title = el.value; markNoteDirty();
+  } else if (el.id === 'markdown-source') {
+    note.body = el.value; markNoteDirty(); updateMarkdownPreview();
+    if (/(?:^|\n)\/$/.test(el.value.slice(0,el.selectionStart))) {
+      const menu = document.getElementById('markdown-menu');
+      if (menu && menu.hidden) showMarkdownMenu();
+      el.focus();
+    }
   }
 });
-document.addEventListener('change',function (event) {
-  const el = event.target, note = currentNote();
-  if (note && el.matches('[data-block-check]')) {
-    note.blocks[Number(el.dataset.blockCheck)].done = el.checked;
-    markNoteDirty(); flushNoteSave();
-  }
-});
-function removeBlock(index) {
-  const note = currentNote();
-  if (!note || !note.blocks[index]) return;
-  if (note.blocks[index].text && !window.confirm('Remove this block?')) return;
-  note.blocks.splice(index,1);
-  if (!note.blocks.length) note.blocks.push({type:'text',text:''});
-  const next = Math.max(0,Math.min(index,note.blocks.length-1));
-  syncNote(note); flushNoteSave(); render(); focusBlock(next);
-}
 document.addEventListener('click',function (event) {
-  const target = event.target;
-  const command = target.closest('[data-block-command]');
-  if (command) { chooseBlock(command.dataset.blockCommand); return; }
-  const add = target.closest('[data-block-add]');
-  if (add) { insertBlock(Number(add.dataset.blockAdd),true); return; }
-  if (target.closest('[data-block-append]')) {
-    const note = currentNote();
-    if (note) insertBlock(note.blocks.length-1,true);
-    return;
-  }
-  const remove = target.closest('[data-block-remove]');
-  if (remove) { removeBlock(Number(remove.dataset.blockRemove)); return; }
-  if (!target.closest('#slash-menu') && !target.matches('textarea[data-block]')) closeSlash();
+  const item = event.target.closest('[data-md-snippet]');
+  if (item) insertMarkdownSnippet(Number(item.dataset.mdSnippet));
 });
 document.addEventListener('keydown',function (event) {
-  const el = event.target;
-  if (!el.matches('textarea[data-block]')) return;
-  const index = Number(el.dataset.block);
-  if (slash && slash.index === index) {
-    if (event.key === 'Escape') { event.preventDefault(); closeSlash(); return; }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      slash.selected = (slash.selected + (event.key === 'ArrowDown' ? 1 : -1) + slash.choices.length) % slash.choices.length;
-      document.querySelectorAll('#slash-menu button').forEach(function (button,i) {
-        button.classList.toggle('selected',i === slash.selected);
-      });
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault(); chooseBlock(slash.choices[slash.selected]); return;
-    }
-  }
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+  const menu = document.getElementById('markdown-menu');
+  if (!menu || menu.hidden) return;
+  if (event.key === 'Escape') {
+    menu.hidden = true;
+    document.getElementById('markdown-source')?.focus();
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const choices = Array.from(menu.querySelectorAll('button'));
+    const current = choices.indexOf(document.activeElement);
+    if (!choices.length) return;
     event.preventDefault();
-    const note = currentNote();
-    if (!note) return;
-    const block = note.blocks[index], tail = el.value.slice(el.selectionEnd);
-    block.text = el.value.slice(0,el.selectionStart);
-    insertBlock(index,false);
-    if (tail) {
-      note.blocks[index+1].text = tail;
-      syncNote(note); render(); focusBlock(index+1);
-    }
+    const next = current < 0 ? 0 : (current + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
+    choices[next].focus();
   }
 });
 window.addEventListener('beforeunload',flushNoteSave);
 document.addEventListener('visibilitychange',function () {
   if (document.hidden) flushNoteSave();
 });
+
+document.addEventListener('change',function (event) {
+  const checkbox = event.target.closest('[data-md-task]'), note = currentNote();
+  if (!checkbox || !note) return;
+  note.body = StudyMarkdown.toggleTask(note.body,Number(checkbox.dataset.mdTask),checkbox.checked);
+  const source = document.getElementById('markdown-source');
+  if (source) source.value = note.body;
+  markNoteDirty();
+});
+const migrationDialog = document.getElementById('migration-dialog');
+const migrationConfirm = document.getElementById('migration-confirm');
+const migrationRun = document.getElementById('migration-run');
+let backupRequested = false;
+function openMigration() {
+  if (!initializeNotes() || migrationDialog.open) return;
+  backupRequested = false; migrationConfirm.checked = false; migrationRun.disabled = true;
+  document.getElementById('migration-error').textContent = '';
+  migrationDialog.showModal();
+}
+document.getElementById('migration-later').addEventListener('click',function () { migrationDialog.close(); });
+document.getElementById('migration-backup').addEventListener('click',function () {
+  exportBackup(); backupRequested = true;
+});
+migrationConfirm.addEventListener('change',function () {
+  migrationRun.disabled = !(backupRequested && migrationConfirm.checked);
+});
+migrationRun.addEventListener('click',function () {
+  if (!backupRequested || !migrationConfirm.checked) return;
+  const error = document.getElementById('migration-error');
+  try {
+    const converted = StudyMarkdown.migrate(data.notes,makeNoteId);
+    // Store the converted copy before replacing the in-memory notes.
+    localStorage.setItem(keys.notes,JSON.stringify(converted));
+    data.notes = converted;
+    migrationDialog.close(); location.hash = '#notes'; render();
+    toast('Notes converted to Markdown.');
+  } catch (failure) {
+    error.textContent = 'Conversion could not be saved. Your original notes remain unchanged.';
+  }
+});
+async function importMarkdown(file) {
+  if (!file) return;
+  try {
+    if (!/\.md$/i.test(file.name)) throw new Error('Choose a .md file.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('Markdown files must be under 5 MB.');
+    const note = {id:makeNoteId(),parentId:null,title:StudyMarkdown.titleFromFilename(file.name),
+      body:await file.text(),markdownVersion:1};
+    data.notes.push(note);
+    if (!save('notes')) { data.notes.pop(); return; }
+    location.hash = noteRoute(note.id); render(); toast('Markdown page imported.');
+  } catch (error) { toast(error.message); }
+}
+function exportMarkdown() {
+  flushNoteSave();
+  const note = currentNote();
+  if (!note) return;
+  const url = URL.createObjectURL(new Blob([note.body],{type:'text/markdown;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url; link.download = StudyMarkdown.filename(note.title);
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); },1000);
+}
 // AI suggestions stay in the dialog until the student approves them.
 const aiDialog = document.getElementById('ai-dialog');
 const aiStatus = document.getElementById('ai-status');
@@ -898,9 +920,8 @@ document.getElementById('approve-ai').addEventListener('click',function () {
     if (!save('checklists')) { data.checklists.pop(); return; }
   } else {
     const note = session.entry;
-    note.blocks.push({type:'heading',text:session.kind === 'summary' ? 'AI summary' : 'Practice quiz'});
-    NoteBlocks.fromBody(text).forEach(function (block) { note.blocks.push(block); });
-    syncNote(note); flushNoteSave();
+    note.body += '\n\n## ' + (session.kind === 'summary' ? 'AI summary' : 'Practice quiz') + '\n\n' + text;
+    markNoteDirty(); flushNoteSave();
   }
   closeAI(); render(); toast(session.kind === 'steps' ? 'Checklist created.' : 'Suggestion added to note.');
 });
@@ -908,3 +929,4 @@ const shortcut = document.getElementById('search-shortcut');
 shortcut.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 initializeNotes();
 render();
+if (initializeNotes()) openMigration();

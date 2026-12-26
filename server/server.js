@@ -14,6 +14,9 @@ const files = {
   '/backup.js': ['backup.js', 'text/javascript; charset=utf-8'],
   '/workspace-tools.js': ['workspace-tools.js', 'text/javascript; charset=utf-8'],
   '/note-blocks.js': ['note-blocks.js', 'text/javascript; charset=utf-8'],
+  '/markdown-core.js': ['markdown-core.js', 'text/javascript; charset=utf-8'],
+  '/vendor/markdown.js': ['vendor/markdown.js', 'text/javascript; charset=utf-8'],
+  '/vendor/markdown.css': ['vendor/markdown.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/cover.svg': ['cover.svg', 'image/svg+xml']
 };
@@ -62,6 +65,14 @@ const server = http.createServer(async function (req, res) {
     } catch (error) {
       json(res, 502, {error:'Could not read the Canvas calendar feed. Check your local configuration.'});
     }
+    return;
+  }
+  if (req.method === 'GET' && /^\/vendor\/fonts\/[a-zA-Z0-9_-]+\.(woff2|woff|ttf)$/.test(pathname)) {
+    const extension = path.extname(pathname).slice(1);
+    fs.readFile(path.join(root,pathname.slice(1)),function (error,content) {
+      if (error) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200,{'Content-Type':'font/' + extension}); res.end(content);
+    });
     return;
   }
   if (req.method === 'GET' && Object.hasOwn(files, pathname)) {

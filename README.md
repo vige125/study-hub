@@ -53,13 +53,17 @@ In a note, choose **Summarize** or **Quiz me**. In Assignments, choose **Break i
 
 If Ollama is off, the rest of Study Hub remains available. AI requests use the local Ollama server and the fixed model above. Review suggestions for accuracy before approving them. Sources are limited to 12,000 characters per request.
 
-## Note pages
+## Markdown note pages
 
-Open **Notes** and choose **New page**. Pages autosave as you type. Use **New subpage** to organize a page inside another page.
+Open **Notes → New page** to write Markdown. The source is saved automatically and the preview updates as you type. Use **New subpage** to organize pages inside pages.
 
-Type `/` at the start of a block to choose text, a heading, a subheading, a to-do or a bulleted list. Use the arrow keys and Enter to choose a block. Enter creates another text block, and Shift+Enter inserts a line break within a block.
+- Write headings with `#` or `##`, bullets with `- `, and tasks with `- [ ]` or `- [x]`.
+- Type `/` at the start of a line or use **/ Add Markdown** to insert a snippet. Use the arrow keys and Enter to select one.
+- Write tags such as `#lecture`. Use fenced code blocks with a language name for highlighting.
+- Write inline math as `$x^2$` or a display equation between `$$` delimiters.
+- Use **Import .md** on the Notes page to create a new page from a file. Use **Export .md** on a page to download its source.
 
-Existing notes are converted to text blocks when the workspace opens. Deleting a page moves its immediate subpages to its parent. JSON backups include blocks and page relationships.
+Existing block pages require a backup before conversion. Download the JSON backup, confirm that you saved it, then choose **Convert notes**. Choosing **Later** leaves the old pages unchanged. Deleting a page moves its immediate subpages to its parent.
 
 ## Appearance and search
 
@@ -89,7 +93,7 @@ Use **Google Calendar** on an assignment or reading to open a prefilled all-day 
 
 ## Tests
 
-Run `npm test` to test the calendar feed parser. The app uses no third-party packages.
+Run `npm test` to build the local Markdown renderer and run the automated tests. Run `npm ci` first to install the project dependencies.
 
 ## Project files
 

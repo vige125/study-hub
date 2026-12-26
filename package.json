@@ -8,14 +8,26 @@
     "test": "node --test",
     "desktop:dev": "electron .",
     "desktop:build": "node scripts/build-desktop.mjs",
-    "desktop:install": "node scripts/build-desktop.mjs --install"
+    "desktop:install": "node scripts/build-desktop.mjs --install",
+    "build:markdown": "node scripts/build-markdown.mjs",
+    "prestart": "npm run build:markdown",
+    "predesktop:dev": "npm run build:markdown",
+    "pretest": "npm run build:markdown"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2"
   },
-  "main": "desktop/main.js"
+  "main": "desktop/main.js",
+  "dependencies": {
+    "highlight.js": "^11.13.0",
+    "katex": "^0.19.2",
+    "markdown-it": "^15.2.1",
+    "markdown-it-task-lists": "^2.1.1",
+    "markdown-it-texmath": "^1.0.0"
+  }
 }

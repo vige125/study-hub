@@ -5,10 +5,11 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+await import('./build-markdown.mjs');
 const stage = await fs.mkdtemp(path.join(os.tmpdir(),'study-hub-build-'));
 const files = [
   'index.html','styles.css','app.js','study-utils.js','note-blocks.js','backup.js',
-  'workspace-tools.js','cover.svg','server/server.js','server/ical.js',
+  'workspace-tools.js','markdown-core.js','cover.svg','server/server.js','server/ical.js',
   'server/local-ai.js','desktop/main.js'
 ];
 try {
@@ -17,6 +18,7 @@ try {
     await fs.mkdir(path.dirname(destination),{recursive:true});
     await fs.copyFile(path.join(root,file),destination);
   }
+  await fs.cp(path.join(root,'vendor'),path.join(stage,'vendor'),{recursive:true});
   const pkg = JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
   await fs.writeFile(path.join(stage,'package.json'),JSON.stringify({
     name:'study-hub',productName:'Study Hub',version:pkg.version,main:'desktop/main.js'

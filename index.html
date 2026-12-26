@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>Study Hub</title>
+  <link rel="stylesheet" href="vendor/markdown.css">
   <link rel="stylesheet" href="styles.css">
   <script src="study-utils.js" defer></script>
   <script src="note-blocks.js" defer></script>
+  <script src="markdown-core.js" defer></script>
+  <script src="vendor/markdown.js" defer></script>
   <script src="backup.js" defer></script>
   <script src="workspace-tools.js" defer></script>
   <script src="app.js" defer></script>
@@ -78,6 +81,15 @@
       <label class="field">Editable suggestion<textarea id="ai-output"></textarea></label>
       <div class="dialog-actions"><button class="secondary" id="discard-ai" type="button">Discard</button><button class="primary" id="approve-ai" type="button">Approve and apply</button></div>
     </div>
+  </dialog>
+  <input id="markdown-file" type="file" accept=".md,text/markdown" hidden>
+  <dialog id="migration-dialog" aria-labelledby="migration-title">
+    <h2 id="migration-title">Back up your notes first</h2>
+    <p class="subtitle">Study Hub can convert your existing blocks to Markdown. Download a workspace backup before continuing.</p>
+    <div class="dialog-actions"><button type="button" class="secondary" id="migration-later">Later</button><button type="button" class="primary" id="migration-backup">Download backup</button></div>
+    <label class="field migration-confirm"><span><input type="checkbox" id="migration-confirm"> I saved the backup file</span></label>
+    <button type="button" class="primary" id="migration-run" disabled>Convert notes</button>
+    <p id="migration-error" class="error" role="alert"></p>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
