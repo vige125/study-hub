@@ -65,6 +65,14 @@ Open **Notes → New page** to write Markdown. The source is saved automatically
 
 Existing block pages require a backup before conversion. Download the JSON backup, confirm that you saved it, then choose **Convert notes**. Choosing **Later** leaves the old pages unchanged. Deleting a page moves its immediate subpages to its parent.
 
+## Linked notes
+
+Write `[[Note title]]` in a Markdown page to link to another page. Use `[[Note title|Display name]]` for a different label. The preview opens existing notes, and selecting an unresolved link offers to create a page. The **Backlinks** section lists pages that link to the current page.
+
+Titles are matched without regard to case. If multiple pages have the same title, use the quick switcher to choose one and give the pages distinct titles to make their links unambiguous. Renaming a uniquely titled page updates its links across notes when the new title is also unique. Links inside code are left alone.
+
+Use **Switch note** or **Cmd+P / Ctrl+P** to find a note by title. Use the arrow keys and Enter to open it. **Cmd+K / Ctrl+K** still searches the entire workspace.
+
 ## Appearance and search
 
 Use the moon or sun button in the top bar to switch themes. The sliders button opens the current page's icon and grayscale appearance settings. Notes also have their own icon and grayscale choices in the editor. Appearance preferences are saved on this device.

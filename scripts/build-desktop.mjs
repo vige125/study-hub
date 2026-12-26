@@ -9,7 +9,7 @@ await import('./build-markdown.mjs');
 const stage = await fs.mkdtemp(path.join(os.tmpdir(),'study-hub-build-'));
 const files = [
   'index.html','styles.css','app.js','study-utils.js','note-blocks.js','backup.js',
-  'workspace-tools.js','markdown-core.js','cover.svg','server/server.js','server/ical.js',
+  'workspace-tools.js','markdown-core.js','wiki-links.js','cover.svg','server/server.js','server/ical.js',
   'server/local-ai.js','desktop/main.js'
 ];
 try {

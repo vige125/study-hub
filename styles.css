@@ -286,3 +286,14 @@ button, .nav-link { transition: background-color .14s ease, border-color .14s ea
   #markdown-source { min-height: 230px; }
   .markdown-preview { min-height: 100px; }
 }
+
+/* Linked notes */
+.wiki-link { text-decoration: underline; text-underline-offset: 3px; }
+.wiki-link.unresolved { text-decoration-style: dashed; color: var(--muted); }
+.backlinks .subpage-link:hover { text-decoration: underline; }
+#switcher-query { width: 100%; }
+#switcher-results .selected { background: var(--soft); }
+@media (max-width: 700px) {
+  #switcher-button .button-label { display: none; }
+  #switcher-button { min-width: 36px; min-height: 36px; padding: 5px; }
+}

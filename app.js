@@ -245,6 +245,7 @@ function noteDocument(note) {
     '<div id="markdown-tags" class="markdown-tags"></div><div class="markdown-workspace"><label class="field">Markdown source' +
     '<textarea id="markdown-source" spellcheck="true" placeholder="Write your notes in Markdown…">\n' + escapeText(note.body) + '</textarea></label>' +
     '<section class="markdown-preview"><h3>Preview</h3><div id="markdown-rendered" class="markdown-content"></div></section></div>' +
+    '<section class="subpages backlinks" id="backlinks"></section>' +
     (children.length ? '<section class="subpages"><h2>Subpages</h2>' + children.map(function (child) {
       return '<a class="subpage-link" href="' + noteRoute(child.id) + '">' + icon(noteStyle(child).icon) + escapeText(child.title || 'Untitled') + '</a>';
     }).join('') + '</section>' : '') + '</div></article>';
@@ -271,7 +272,9 @@ function focusBlock() {
 function updateMarkdownPreview() {
   const note = currentNote(), preview = document.getElementById('markdown-rendered');
   if (note && preview && window.StudyMarkdownRender) {
-    preview.innerHTML = StudyMarkdownRender.render(note.body);
+    preview.innerHTML = StudyMarkdownRender.render(note.body,function (title) {
+      return WikiLinks.resolve(data.notes,title)?.id || null;
+    });
     preview.querySelectorAll('.task-list-item-checkbox').forEach(function (checkbox,i) {
       if (checkbox.dataset.sourceLine === undefined) { checkbox.disabled = true; return; }
       checkbox.dataset.mdTask = checkbox.dataset.sourceLine;
@@ -281,7 +284,29 @@ function updateMarkdownPreview() {
     if (tags) tags.innerHTML = StudyMarkdown.tags(note.body).map(function (tag) {
       return '<span class="tag">' + escapeText(tag) + '</span>';
     }).join('');
+    updateBacklinks();
   }
+}
+function updateBacklinks() {
+  const section = document.getElementById('backlinks'), note = currentNote();
+  if (!section || !note) return;
+  const links = WikiLinks.backlinks(data.notes,note.id);
+  section.innerHTML = '<h2>Backlinks</h2>' + (links.length ? links.map(function (other) {
+    return '<a class="subpage-link" href="' + noteRoute(other.id) + '">' + icon('notes') +
+      escapeText(other.title || 'Untitled') + '</a>';
+  }).join('') : '<p class="meta">No notes link here yet.</p>');
+}
+function updateNoteTitleReferences(note, previous) {
+  const next = note.title.trim();
+  if (!previous || !next || WikiLinks.key(previous) === WikiLinks.key(next) || /[\[\]|\n\r]/.test(next)) return;
+  const others = data.notes.filter(function (n) { return n.id !== note.id; });
+  if (WikiLinks.matches(others,previous).length || WikiLinks.matches(others,next).length) return;
+  data.notes.forEach(function (n) {
+    n.body = WikiLinks.renameReferences(n.body,previous,next);
+  });
+  const source = document.getElementById('markdown-source');
+  if (source && currentNote() === note && source.value !== note.body) source.value = note.body;
+  markNoteDirty(); flushNoteSave();
 }
 function showMarkdownMenu() {
   const menu = document.getElementById('markdown-menu');
@@ -398,6 +423,7 @@ function render() {
   if (page === 'notes' && parts[1]) {
     try { activeNoteId = decodeURIComponent(parts[1]); } catch (error) { activeNoteId = null; }
     if (!currentNote()) activeNoteId = null;
+    else rememberNote(activeNoteId);
   }
   document.getElementById('navigation').innerHTML = pages.map(function (p) {
     return '<a href="#' + p[0] + '" class="nav-link' + (page === p[0] ? ' active' : '') + '"' +
@@ -481,7 +507,9 @@ editorForm.addEventListener('submit', function (event) {
   } else {
     const entry = data[editing.type][editing.index];
     if (values.dueDate && values.dueDate !== entry.dueDate) delete entry.dueAt;
+    const oldTitle = entry.title;
     Object.assign(entry,values);
+    if (editing.type === 'notes') updateNoteTitleReferences(entry,oldTitle);
   }
   const saved = save(editing.type);
   const newNote = editing.type === 'notes' && editing.index == null ? data.notes[data.notes.length-1] : null;
@@ -712,6 +740,19 @@ document.getElementById('style-form').addEventListener('submit',function (event)
   appearanceSettings.pages[page] = {icon:iconSelect.value,cover:coverSelect.value};
   saveAppearance(); styleDialog.close(); render(); toast('Page appearance saved.');
 });
+let titleEdit = null;
+document.addEventListener('focusin',function (event) {
+  if (event.target.matches('[data-note-title]') && currentNote()) {
+    titleEdit = {note:currentNote(),previous:currentNote().title};
+  }
+});
+document.addEventListener('focusout',function (event) {
+  if (event.target.matches('[data-note-title]') && titleEdit) {
+    updateNoteTitleReferences(titleEdit.note,titleEdit.previous);
+    titleEdit = null;
+    updateMarkdownPreview();
+  }
+});
 document.addEventListener('input',function (event) {
   const el = event.target, note = currentNote();
   if (!note) return;
@@ -758,6 +799,82 @@ document.addEventListener('change',function (event) {
   if (source) source.value = note.body;
   markNoteDirty();
 });
+// The quick switcher searches only note titles.
+const switcher = document.getElementById('switcher-dialog');
+const switcherQuery = document.getElementById('switcher-query');
+const switcherResults = document.getElementById('switcher-results');
+let recentNotes = [];
+let switcherMatches = [];
+let switcherIndex = 0;
+function rememberNote(id) {
+  recentNotes = [id].concat(recentNotes.filter(function (n) { return n !== id; })).slice(0,50);
+}
+function updateSwitcher() {
+  const query = WikiLinks.key(switcherQuery.value);
+  switcherMatches = data.notes.filter(function (n) { return WikiLinks.key(n.title).includes(query); })
+    .sort(function (a,b) {
+      const ai = recentNotes.indexOf(a.id), bi = recentNotes.indexOf(b.id);
+      if (ai >= 0 || bi >= 0) return (ai < 0 ? Infinity : ai) - (bi < 0 ? Infinity : bi);
+      return (a.title || '').localeCompare(b.title || '');
+    });
+  switcherIndex = 0;
+  paintSwitcher();
+}
+function paintSwitcher() {
+  switcherResults.innerHTML = switcherMatches.length ? switcherMatches.map(function (note,i) {
+    const path = NoteBlocks.ancestors(data.notes,note.id).slice(0,-1).map(function (n) { return n.title || 'Untitled'; }).join(' / ');
+    return '<button type="button" class="search-result' + (i === switcherIndex ? ' selected' : '') +
+      '" data-switch-index="' + i + '">' + icon('notes') + '<span><strong>' +
+      escapeText(note.title || 'Untitled') + '</strong>' + (path ? '<small>' + escapeText(path) + '</small>' : '') + '</span></button>';
+  }).join('') : empty('No matching notes.');
+}
+function openSwitcher(query) {
+  if (document.querySelector('dialog[open]')) return;
+  switcherQuery.value = query || ''; updateSwitcher();
+  switcher.showModal(); switcherQuery.focus(); switcherQuery.select();
+}
+function selectSwitcher(index) {
+  const note = switcherMatches[index];
+  if (!note) return;
+  flushNoteSave(); switcher.close(); location.hash = noteRoute(note.id);
+}
+document.getElementById('switcher-button').addEventListener('click',function () { openSwitcher(''); });
+document.getElementById('close-switcher').addEventListener('click',function () { switcher.close(); });
+switcherQuery.addEventListener('input',updateSwitcher);
+switcherResults.addEventListener('click',function (event) {
+  const button = event.target.closest('[data-switch-index]');
+  if (button) selectSwitcher(Number(button.dataset.switchIndex));
+});
+switcher.addEventListener('keydown',function (event) {
+  if (event.key === 'Enter' && document.activeElement === switcherQuery) {
+    event.preventDefault(); selectSwitcher(switcherIndex);
+  } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && switcherMatches.length) {
+    event.preventDefault();
+    switcherIndex = (switcherIndex + (event.key === 'ArrowDown' ? 1 : -1) + switcherMatches.length) % switcherMatches.length;
+    paintSwitcher();
+    switcherResults.children[switcherIndex]?.scrollIntoView({block:'nearest'});
+  }
+});
+document.addEventListener('keydown',function (event) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p' && !document.querySelector('dialog[open]')) {
+    event.preventDefault(); openSwitcher('');
+  }
+});
+document.addEventListener('click',function (event) {
+  const link = event.target.closest('[data-wiki-target]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const title = link.dataset.wikiTarget, matches = WikiLinks.matches(data.notes,title);
+  flushNoteSave();
+  if (matches.length === 1) { location.hash = noteRoute(matches[0].id); return; }
+  if (matches.length > 1) { openSwitcher(title); toast('Multiple notes share this title. Choose a page.'); return; }
+  if (!window.confirm('Create a note named “' + title + '”?')) return;
+  const note = {id:makeNoteId(),parentId:null,title,body:'',markdownVersion:1};
+  data.notes.push(note);
+  if (!save('notes')) { data.notes.pop(); return; }
+  location.hash = noteRoute(note.id);
+});
+
 const migrationDialog = document.getElementById('migration-dialog');
 const migrationConfirm = document.getElementById('migration-confirm');
 const migrationRun = document.getElementById('migration-run');
