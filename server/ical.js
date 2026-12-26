@@ -1,3 +1,5 @@
+const { canvasDate } = require('../study-utils');
+
 // Read the event fields needed from a Canvas iCalendar feed.
 function parseCanvasFeed(text) {
   const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
@@ -9,13 +11,13 @@ function parseCanvasFeed(text) {
   lines.forEach(function (line) {
     if (line === 'BEGIN:VEVENT') { event = {}; return; }
     if (line === 'END:VEVENT' && event) {
-      const match = (event.DTSTART || '').match(/^(\d{4})(\d{2})(\d{2})/);
-      if (event.UID && event.SUMMARY && match) {
+      const date = canvasDate(event.DTSTART);
+      if (event.UID && event.SUMMARY && date) {
         assignments.push({
           canvasUid: event.UID,
           title: unescapeValue(event.SUMMARY),
           course: unescapeValue(event.CATEGORIES || 'Canvas'),
-          dueDate: match[1] + '-' + match[2] + '-' + match[3],
+          ...date,
           status: 'Not started'
         });
       }

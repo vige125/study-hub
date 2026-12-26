@@ -25,7 +25,8 @@ function load(key) {
 }
 const keys = {
   assignments: 'studyHubAssignments', reading: 'studyHubReadings',
-  notes: 'studyHubNotes', checklists: 'studyHubChecklists'
+  notes: 'studyHubNotes', checklists: 'studyHubChecklists',
+  deletedCanvas: 'studyHubDeletedCanvasUids'
 };
 const data = {};
 Object.keys(keys).forEach(function (type) { data[type] = load(keys[type]); });
@@ -87,9 +88,12 @@ function statusPill(status) {
 }
 function dateEntry(record, compact) {
   const e = record.entry, type = record.type, index = record.index;
-  const status = type === 'assignments' ? statusPill(e.status) : '<span class="pill done">Reading</span>';
+  const status = type === 'assignments' ? statusPill(e.status) :
+    '<span class="pill done">' + (StudyUtils.complete(type,e) ? 'Finished' : 'Reading') + '</span>';
+  const overdue = StudyUtils.overdue(type,e,new Date()) ? '<span class="pill overdue">Overdue</span>' : '';
+  const time = StudyUtils.dueTime(e.dueAt);
   let html = '<div class="entry"><div class="entry-head"><div><h3 class="entry-title">' + escapeText(e.title) +
-    '</h3><p class="meta">' + escapeText(e.course) + ' · ' + dateLabel(e.dueDate) + '</p></div>' + status + '</div>';
+    '</h3><p class="meta">' + escapeText(e.course) + ' · ' + dateLabel(e.dueDate) + (time ? ' · ' + escapeText(time) : '') + '</p></div><div class="entry-status">' + status + overdue + '</div></div>';
   if (!compact) {
     if (type === 'reading') {
       html += '<progress max="' + Number(e.pages) + '" value="' + Number(e.read) + '" aria-label="Reading progress"></progress>' +
@@ -101,7 +105,7 @@ function dateEntry(record, compact) {
   return html + '</div>';
 }
 function dashboard() {
-  const upcoming = allDates().filter(function (r) { return r.type !== 'assignments' || r.entry.status !== 'Done'; }).slice(0,5);
+  const upcoming = allDates().filter(function (r) { return !StudyUtils.complete(r.type,r.entry); }).slice(0,5);
   const open = data.assignments.filter(function (a) { return a.status !== 'Done'; }).length;
   const pagesLeft = data.reading.reduce(function (n,r) { return n + Math.max(0, Number(r.pages)-Number(r.read)); },0);
   const tasks = data.checklists.reduce(function (n,l) {
@@ -173,7 +177,7 @@ function calendarPage() {
     const key = localDate(new Date(year,m,day));
     const events = dates.filter(function (r) { return r.entry.dueDate === key; });
     cells += '<div class="day' + (key === localDate(new Date()) ? ' today' : '') + '"><span class="day-number">' + day + '</span>' +
-      events.map(function (r) { return button('edit',escapeText(r.entry.title),r.index,r.type,'calendar-event'); }).join('') + '</div>';
+      events.map(function (r) { return button('edit',escapeText(r.entry.title) + (StudyUtils.overdue(r.type,r.entry,new Date()) ? ' · Overdue' : ''),r.index,r.type,'calendar-event'); }).join('') + '</div>';
   }
   return head('Calendar','Assignments and reading deadlines by month.') +
     '<div class="toolbar"><h2>' + month.toLocaleDateString(undefined,{month:'long',year:'numeric'}) + '</h2><div class="actions">' +
@@ -255,7 +259,9 @@ editorForm.addEventListener('submit', function (event) {
     if (editing.type === 'checklists') values.items = [];
     data[editing.type].push(values);
   } else {
-    Object.assign(data[editing.type][editing.index],values);
+    const entry = data[editing.type][editing.index];
+    if (values.dueDate && values.dueDate !== entry.dueDate) delete entry.dueAt;
+    Object.assign(entry,values);
   }
   const saved = save(editing.type);
   editor.close();
@@ -286,18 +292,11 @@ async function importCanvas(buttonElement) {
     const response = await fetch('/api/canvas/import',{method:'POST'});
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Import failed.');
-    let added = 0, updated = 0;
-    result.assignments.forEach(function (incoming) {
-      const existing = data.assignments.find(function (a) { return a.canvasUid === incoming.canvasUid; });
-      if (existing) {
-        Object.assign(existing,{title:incoming.title,course:incoming.course,dueDate:incoming.dueDate});
-        updated++;
-      } else {
-        data.assignments.push(incoming);
-        added++;
-      }
-    });
-    if (save('assignments')) toast(added + ' added, ' + updated + ' updated.');
+    const resultCounts = StudyUtils.mergeCanvas(data.assignments,result.assignments,data.deletedCanvas);
+    if (save('assignments')) {
+      toast(resultCounts.added + ' added, ' + resultCounts.updated + ' updated, ' + resultCounts.skipped + ' skipped.');
+      render();
+    }
   } catch (error) {
     toast(error.message === 'Failed to fetch' ? 'Start the Study Hub server to import Canvas.' : error.message);
   } finally {
@@ -313,6 +312,11 @@ document.addEventListener('click', function (event) {
   if (action === 'edit') openEditor(type,index);
   if (action === 'delete' && data[type] && data[type][index]) {
     if (!window.confirm('Delete this item? This cannot be undone.')) return;
+    const entry = data[type][index];
+    if (type === 'assignments' && entry.canvasUid && !data.deletedCanvas.includes(entry.canvasUid)) {
+      data.deletedCanvas.push(entry.canvasUid);
+      if (!save('deletedCanvas')) { data.deletedCanvas.pop(); return; }
+    }
     data[type].splice(index,1);
     save(type); render();
   }

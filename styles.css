@@ -154,3 +154,14 @@ dialog::backdrop { background: #202b2580; }
   .calendar-event { font-size: 9px; }
   .breadcrumb span:first-child { display: none; }
 }
+
+.entry-status {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pill.overdue {
+  background: #fbe5df;
+  color: #963d2d;
+}
