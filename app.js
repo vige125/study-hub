@@ -1,4 +1,5 @@
 const icons = {
+  graph: '<circle cx="5" cy="12" r="2"/><circle cx="16" cy="5" r="2"/><circle cx="18" cy="18" r="2"/><path d="m7 11 7-5M7 13l9 4M16 7l2 9"/>',
   classes: '<path d="M3 6h7l2 2h9v12H3zM3 6V4h7l2 2h7v2"/>',
   dashboard: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>',
   assignments: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
@@ -73,7 +74,7 @@ document.getElementById('theme-button').addEventListener('click', function () {
 });
 const pages = [
   ['dashboard','Dashboard'], ['classes','Classes'], ['assignments','Assignments'], ['reading','Reading list'],
-  ['notes','Notes'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations'], ['backup','Data backup']
+  ['notes','Notes'], ['graph','Graph'], ['checklists','Checklists'], ['calendar','Calendar'], ['integrations','Integrations'], ['backup','Data backup']
 ];
 const main = document.getElementById('main');
 const editor = document.getElementById('editor');
@@ -279,6 +280,95 @@ function datePage(type) {
     '<div class="stack">' + (rows.length ? rows.map(function (r) { return dateEntry(r,false); }).join('') :
       empty('Your reading list is empty.')) + '</div>';
 }
+let graphMode = 'local';
+let graphFocus = null;
+let graphQuery = '';
+function graphData() {
+  const graph = NoteGraph.build(data.notes);
+  if (!graph.nodes.some(function (n) { return n.id === graphFocus; })) graphFocus = graph.nodes[0]?.id || null;
+  let visible = NoteGraph.neighborhood(graph,graphFocus,graphMode,graphQuery);
+  if (graphMode === 'global' && visible.nodes.length && !visible.nodes.some(function (n) { return n.id === graphFocus; })) {
+    graphFocus = visible.nodes[0].id;
+    visible = NoteGraph.neighborhood(graph,graphFocus,graphMode,graphQuery);
+  }
+  return {graph,visible};
+}
+function graphBody() {
+  const model = graphData(), graph = model.graph, visible = model.visible;
+  if (!visible.nodes.length) return empty(graph.nodes.length ? 'No notes match your search.' : 'Create a note to start your graph.');
+  const positions = NoteGraph.layout(visible.nodes,graphFocus,graphMode);
+  const points = new Map(positions.map(function (p) { return [p.id,p]; }));
+  const byId = new Map(graph.nodes.map(function (n) { return [n.id,n]; }));
+  const lines = visible.edges.map(function (edge) {
+    const a = points.get(edge.from), b = points.get(edge.to);
+    return '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+  }).join('');
+  const labels = visible.nodes.length <= (graphMode === 'local' ? 16 : 12);
+  const nodes = visible.nodes.map(function (node) {
+    const p = points.get(node.id), selected = node.id === graphFocus;
+    const right = p.x > 400;
+    const label = node.title.length > 23 ? node.title.slice(0,21) + '…' : node.title;
+    return '<g class="graph-node' + (selected ? ' selected' : '') + '" tabindex="0" role="button" data-graph-select="' +
+      escapeText(node.id) + '" aria-label="Select ' + escapeText(node.title) + '" aria-pressed="' + selected +
+      '" transform="translate(' + p.x + ' ' + p.y + ')"><title>' + escapeText(node.title) + '</title>' +
+      '<circle r="' + (selected ? 9 : 6) + '"/>' +
+      (labels || selected ? '<text x="' + (right ? -13 : 13) + '" y="5" text-anchor="' + (right ? 'end' : 'start') +
+        '">' + escapeText(label) + '</text>' : '') + '</g>';
+  }).join('');
+  const selected = byId.get(graphFocus);
+  const connections = NoteGraph.connections(graph,graphFocus);
+  const connected = function (ids) {
+    return ids.length ? ids.map(function (id) {
+      return '<button type="button" class="text-button" data-graph-select="' + escapeText(id) + '">' +
+        escapeText(byId.get(id)?.title || 'Untitled') + '</button>';
+    }).join('') : '<p class="meta">None</p>';
+  };
+  return '<div class="graph-layout"><div><svg class="note-graph" viewBox="0 0 800 520" role="group" aria-label="Note connections">' +
+    '<g class="graph-edges">' + lines + '</g>' + nodes + '</svg>' +
+    '<p class="meta">Showing ' + visible.nodes.length + ' of ' + visible.total + ' matching notes.' +
+    (visible.total > visible.nodes.length ? ' Choose another focus note or use All notes to filter.' : '') + '</p></div>' +
+    '<aside class="panel graph-details"><h2>' + escapeText(selected?.title || 'Selected note') + '</h2>' +
+    (selected ? '<a class="secondary graph-open" href="' + noteRoute(selected.id) + '">Open note</a>' : '') +
+    '<h3>Backlinks</h3>' + connected(connections.incoming) + '<h3>Links to</h3>' + connected(connections.outgoing) +
+    '</aside></div><section class="graph-list"><h2>Visible notes</h2><div>' + visible.nodes.map(function (n) {
+      return '<button type="button" class="secondary' + (n.id === graphFocus ? ' selected' : '') +
+        '" data-graph-select="' + escapeText(n.id) + '">' + escapeText(n.title) + '</button>';
+    }).join('') + '</div></section>';
+}
+function graphPage() {
+  const model = graphData();
+  const nodes = model.graph.nodes.slice().sort(function (a,b) { return a.title.localeCompare(b.title); });
+  return head('Note graph','Explore connections between your Markdown notes.') +
+    '<div class="graph-controls"><div class="view-tabs" aria-label="Graph view">' +
+    ['local','global'].map(function (mode) {
+      return '<button type="button" class="secondary' + (graphMode === mode ? ' selected' : '') +
+        '" data-graph-mode="' + mode + '" aria-pressed="' + (graphMode === mode) + '">' +
+        (mode === 'local' ? 'Local' : 'All notes') + '</button>';
+    }).join('') + '</div><label class="field">Focus note<select id="graph-focus">' +
+    nodes.map(function (n) { return '<option value="' + escapeText(n.id) + '"' + (n.id === graphFocus ? ' selected' : '') +
+      '>' + escapeText(n.title) + '</option>'; }).join('') + '</select></label>' +
+    (graphMode === 'global' ? '<label class="field">Filter titles<input id="graph-query" type="search" value="' + escapeText(graphQuery) + '"></label>' : '') +
+    '</div><div id="graph-body">' + graphBody() + '</div>';
+}
+function refreshGraph() {
+  const body = document.getElementById('graph-body');
+  if (!body) return;
+  body.innerHTML = graphBody();
+  const picker = document.getElementById('graph-focus');
+  if (picker && graphFocus) picker.value = graphFocus;
+}
+function selectGraphNode(id, fromSvg) {
+  if (!data.notes.some(function (n) { return n.id === id; })) return;
+  const note = data.notes.find(function (n) { return n.id === id; });
+  if (graphMode === 'global' && graphQuery && !StudyClasses.key(note.title).includes(StudyClasses.key(graphQuery))) {
+    graphQuery = '';
+    const query = document.getElementById('graph-query');
+    if (query) query.value = '';
+  }
+  graphFocus = id; refreshGraph();
+  const selector = fromSvg ? '.graph-node[data-graph-select]' : '.graph-list [data-graph-select]';
+  Array.from(document.querySelectorAll(selector)).find(function (el) { return el.dataset.graphSelect === id; })?.focus();
+}
 function classesPage() {
   if (!activeClass) {
     const names = StudyClasses.names(data);
@@ -357,7 +447,7 @@ function notesPage() {
     escapeText(search) + '"><div class="actions">' +
     '<button class="secondary" type="button" data-action="import-md">Import .md</button>' +
     (initializeNotes() ? '<button class="secondary" type="button" data-action="migrate-notes">Back up and convert</button>' : '') +
-    '</div></div><div class="template-toolbar"><label class="field">Study template<select id="note-template">' +
+    '<a class="secondary" href="#graph">Graph view</a></div></div><div class="template-toolbar"><label class="field">Study template<select id="note-template">' +
     Object.entries(StudyClasses.templates).map(function (pair) {
       return '<option value="' + pair[0] + '">' + escapeText(pair[1].label) + '</option>';
     }).join('') + '</select></label><button class="secondary" type="button" data-action="template-note">New from template</button></div>' +
@@ -384,6 +474,7 @@ function noteDocument(note) {
     '<input data-note-title class="note-title-input" aria-label="Page title" placeholder="Untitled" value="' + escapeText(note.title) + '"></div>' +
     '<div class="document-tools"><span id="note-save-status" role="status">Saved</span><div class="actions">' +
     button('note-settings','Page settings',data.notes.indexOf(note),'notes') +
+    button('note-graph','Graph view',null,null,'secondary') +
     button('add-child','New subpage',null,null,'secondary') +
     button('ai-summary','Summarize',data.notes.indexOf(note),'notes') +
     button('ai-quiz','Quiz me',data.notes.indexOf(note),'notes') + button('delete','Delete page',data.notes.indexOf(note),'notes','text-button danger') + '</div></div>' +
@@ -586,7 +677,7 @@ function render() {
   }).join('');
   document.getElementById('crumb').textContent = currentNote() ? currentNote().title || 'Untitled' :
     activeClass || pages.find(function (p) { return p[0] === page; })[1];
-  const views = {dashboard:dashboard, classes:classesPage, assignments:function () { return datePage('assignments'); },
+  const views = {dashboard:dashboard, graph:graphPage, classes:classesPage, assignments:function () { return datePage('assignments'); },
     reading:function () { return datePage('reading'); }, notes:notesPage, checklists:checklistPage,
     calendar:calendarPage, integrations:integrationsPage, backup:backupPage};
   main.dataset.cover = pageAppearance(page).cover;
@@ -732,6 +823,13 @@ async function importCanvas(buttonElement) {
   }
 }
 document.addEventListener('click', function (event) {
+  const graphModeButton = event.target.closest('[data-graph-mode]');
+  if (graphModeButton) {
+    graphMode = graphModeButton.dataset.graphMode; graphQuery = ''; render();
+    document.querySelector('[data-graph-mode="' + graphMode + '"]')?.focus(); return;
+  }
+  const graphNode = event.target.closest('[data-graph-select]');
+  if (graphNode) { selectGraphNode(graphNode.dataset.graphSelect,graphNode.classList.contains('graph-node')); return; }
   const view = event.target.closest('[data-assignment-view]');
   if (view && ['table','board','calendar'].includes(view.dataset.assignmentView)) {
     assignmentView = view.dataset.assignmentView; render();
@@ -748,6 +846,10 @@ document.addEventListener('click', function (event) {
     assignmentMonth = AssignmentViews.shiftMonth(assignmentMonth,action === 'assignment-next' ? 1 : -1); render();
   }
   if (action === 'assignment-today') { assignmentMonth = StudyUtils.indianaDate(new Date()).slice(0,7); render(); }
+  if (action === 'note-graph' && currentNote()) {
+    graphFocus = currentNote().id; graphMode = 'local'; graphQuery = '';
+    flushNoteSave(); location.hash = '#graph'; return;
+  }
   if (action === 'class-add' && activeClass) openEditor(type,null,null,{course:activeClass});
   if (action === 'template-note') {
     const select = document.getElementById('class-template') || document.getElementById('note-template');
@@ -793,12 +895,19 @@ document.addEventListener('click', function (event) {
   }
 });
 document.addEventListener('input', function (event) {
+  if (event.target.id === 'graph-query') { graphQuery = event.target.value; refreshGraph(); }
   if (event.target.id === 'note-search') {
     search = event.target.value;
     document.getElementById('note-results').innerHTML = noteCards();
   }
 });
 document.addEventListener('change', function (event) {
+  if (event.target.id === 'graph-focus') {
+    graphFocus = event.target.value;
+    const query = document.getElementById('graph-query');
+    if (query && graphQuery) { graphQuery = ''; query.value = ''; }
+    refreshGraph(); return;
+  }
   if (event.target.matches('[data-assignment-filter]')) {
     const name = event.target.dataset.assignmentFilter;
     if (Object.hasOwn(assignmentFilters,name)) {
@@ -988,6 +1097,9 @@ document.addEventListener('click',function (event) {
   if (item) insertMarkdownSnippet(Number(item.dataset.mdSnippet));
 });
 document.addEventListener('keydown',function (event) {
+  if (event.target.matches('.graph-node') && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault(); selectGraphNode(event.target.dataset.graphSelect,true); return;
+  }
   const menu = document.getElementById('markdown-menu');
   if (!menu || menu.hidden) return;
   if (event.key === 'Escape') {

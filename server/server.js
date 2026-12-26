@@ -16,6 +16,7 @@ const files = {
   '/backup.js': ['backup.js', 'text/javascript; charset=utf-8'],
   '/workspace-tools.js': ['workspace-tools.js', 'text/javascript; charset=utf-8'],
   '/note-blocks.js': ['note-blocks.js', 'text/javascript; charset=utf-8'],
+  '/note-graph.js': ['note-graph.js', 'text/javascript; charset=utf-8'],
   '/wiki-links.js': ['wiki-links.js', 'text/javascript; charset=utf-8'],
   '/markdown-core.js': ['markdown-core.js', 'text/javascript; charset=utf-8'],
   '/vendor/markdown.js': ['vendor/markdown.js', 'text/javascript; charset=utf-8'],

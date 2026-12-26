@@ -340,3 +340,27 @@ button, .nav-link { transition: background-color .14s ease, border-color .14s ea
 .template-toolbar { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 0 0 18px; }
 .template-toolbar .field { color: var(--muted); font-size: 13px; }
 .template-toolbar select { color: var(--ink); }
+
+/* Note graph */
+.graph-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.graph-controls .view-tabs { margin: 0; }
+.graph-controls .field { color: var(--muted); font-size: 13px; }
+.graph-controls select, .graph-controls input { color: var(--ink); }
+.graph-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(190px, 1fr); gap: 16px; align-items: start; }
+.note-graph { display: block; width: 100%; background: var(--side); border: 1px solid var(--line); border-radius: 8px; }
+.graph-edges { stroke: var(--muted); stroke-width: 1.3; opacity: .6; pointer-events: none; }
+.graph-node { cursor: pointer; }
+.graph-node circle { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.graph-node.selected circle, .graph-node:hover circle { fill: var(--ink); }
+.graph-node text { fill: var(--ink); font: 13px var(--font); }
+.graph-node:focus-visible circle { stroke-width: 4; }
+.graph-details { overflow-wrap: anywhere; }
+.graph-details h3 { margin: 16px 0 5px; }
+.graph-details .text-button { display: block; text-align: left; }
+.graph-open { margin-top: 10px; }
+.graph-list { margin-top: 20px; }
+.graph-list > div { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.graph-list .selected { border-color: var(--ink); }
+@media (max-width: 850px) {
+  .graph-layout { grid-template-columns: 1fr; }
+}

@@ -65,6 +65,12 @@ Open **Notes → New page** to write Markdown. The source is saved automatically
 
 Existing block pages require a backup before conversion. Download the JSON backup, confirm that you saved it, then choose **Convert notes**. Choosing **Later** leaves the old pages unchanged. Deleting a page moves its immediate subpages to its parent.
 
+## Note graph
+
+Open **Graph** in the sidebar or **Graph view** from a note. **Local** shows the selected note and its direct links and backlinks. **All notes** shows the workspace and lets you filter by title. Select a node or a note in the list, then choose **Open note** to edit it.
+
+The graph is calculated from existing `[[links]]` and does not change saved notes. Missing or ambiguous links are excluded. To keep the view readable, it displays up to 80 matching notes at once. Use the focus picker or title filter to explore more.
+
 ## Class pages and templates
 
 Open **Classes** to see classes found in assignments, readings and notes. Choose a class to see its related work or add an assignment, reading or note with the class already filled in.
