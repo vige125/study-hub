@@ -36,6 +36,14 @@ If an older development server is already using port 8000, stop it in its Termin
 
 Data is saved in the browser's localStorage. Existing assignment and reading storage keys are preserved. Use the same browser and address to see your saved data. Clearing browser storage removes it.
 
+## Note pages
+
+Open **Notes** and choose **New page**. Pages autosave as you type. Use **New subpage** to organize a page inside another page.
+
+Type `/` at the start of a block to choose text, a heading, a subheading, a to-do or a bulleted list. Use the arrow keys and Enter to choose a block. Enter creates another text block, and Shift+Enter inserts a line break within a block.
+
+Existing notes are converted to text blocks when the workspace opens. Deleting a page moves its immediate subpages to its parent. JSON backups include blocks and page relationships.
+
 ## Appearance and search
 
 Use the moon or sun button in the top bar to switch themes. The diamond button opens the current page's icon and cover settings. Notes also have their own icon and cover choices in the editor. Appearance preferences are saved on this device.

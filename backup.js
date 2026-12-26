@@ -1,4 +1,5 @@
 // A versioned JSON format lets future versions recognize older backups.
+const backupNoteBlocks = typeof module !== 'undefined' && module.exports ? require('./note-blocks') : NoteBlocks;
 const StudyBackup = (function () {
   const types = ['assignments','reading','notes','checklists','deletedCanvas'];
   function create(data, now) {
@@ -23,7 +24,9 @@ const StudyBackup = (function () {
       return r && isText(r.title) && isText(r.course) && isDate(r.dueDate) &&
         Number.isInteger(r.pages) && r.pages > 0 && Number.isInteger(r.read) && r.read >= 0 && r.read <= r.pages;
     }) && d.notes.every(function (n) {
-      return n && isText(n.title) && isText(n.body);
+      return n && isText(n.title) && isText(n.body) &&
+        (n.id == null || isText(n.id)) && (n.parentId == null || isText(n.parentId)) &&
+        (n.blocks == null || backupNoteBlocks.validBlocks(n.blocks));
     }) && d.checklists.every(function (l) {
       return l && isText(l.title) && Array.isArray(l.items) && l.items.every(function (i) {
         return i && isText(i.text) && typeof i.done === 'boolean';
