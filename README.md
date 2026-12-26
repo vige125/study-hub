@@ -12,17 +12,22 @@ npm start
 
 Open [http://localhost:8000](http://localhost:8000) in Safari. Press Control+C in Terminal to stop a server started this way.
 
-### Desktop launcher
+### Mac desktop app
 
-Double-click **Study Hub** on your Desktop. It starts the local server if needed and opens Safari. The launcher refers to this project folder, so recreate it if you move the project.
+Double-click **Study Hub** on your Desktop to open its own window. The desktop app includes its local server and does not need Safari or Chrome.
 
-To create the launcher on another Mac, run
+The desktop window has its own saved workspace. To move existing browser data, open the browser version, choose **Data backup → Download JSON backup**, then restore that file in the desktop app. Your browser data stays in place.
+
+To build or reinstall the app from source on a Mac
 
 ```sh
-./scripts/create-mac-app.sh
+npm ci
+npm run desktop:install
 ```
 
-If an older development server is already using port 8000, stop it in its Terminal first. The desktop launcher keeps its server running in the background. Its log is in `~/Library/Application Support/Study Hub/server.log`.
+The installer keeps the previous Desktop app in `dist/` as a separate copy. Build output is in `dist/` and is excluded from Git. The app reads an optional `.env` from its local Study Hub application-data folder for Canvas configuration.
+
+For development, use `npm run desktop:dev`. To build without installing, use `npm run desktop:build`. After building, `node scripts/smoke-desktop.mjs` runs a temporary-profile desktop smoke test.
 
 ## Features
 

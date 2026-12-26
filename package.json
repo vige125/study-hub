@@ -5,9 +5,17 @@
   "description": "A local student workspace",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "desktop:dev": "electron .",
+    "desktop:build": "node scripts/build-desktop.mjs",
+    "desktop:install": "node scripts/build-desktop.mjs --install"
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  },
+  "main": "desktop/main.js"
 }

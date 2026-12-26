@@ -76,7 +76,10 @@ const server = http.createServer(async function (req, res) {
   res.writeHead(404);
   res.end('Not found');
 });
-const port = Number(process.env.PORT || 8000);
-server.listen(port, '127.0.0.1', function () {
-  console.log('Study Hub is running at http://localhost:' + port);
-});
+module.exports = { server };
+if (require.main === module) {
+  const port = Number(process.env.PORT || 8000);
+  server.listen(port, '127.0.0.1', function () {
+    console.log('Study Hub is running at http://localhost:' + port);
+  });
+}
